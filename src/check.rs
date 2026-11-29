@@ -11,9 +11,15 @@ pub fn check_source(source: &str, name: &str) -> Result<(), Error> {
 }
 
 pub fn check_file(path: &Path) -> Result<(), Error> {
+    checked_module(path).map(|_| ())
+}
+
+/// Parse and check once so compile and run share one syntax tree.
+pub fn checked_module(path: &Path) -> Result<Json, Error> {
     let module = load_graph(path)?;
     let name = path.display().to_string();
-    check_module(&module, &name)
+    check_module(&module, &name)?;
+    Ok(module)
 }
 
 fn load_graph(path: &Path) -> Result<Json, Error> {

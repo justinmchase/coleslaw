@@ -13,14 +13,18 @@ use url::Url;
 
 include!(concat!(env!("OUT_DIR"), "/languages.rs"));
 
-#[derive(Clone)]
 struct Language {
     graph: Rc<CompiledModuleGraph>,
     entry: Url,
 }
 
+struct ResolvedLanguage {
+    graph: Rc<uffda_runtime::resolver::graph::ModuleGraph>,
+    entry: Url,
+}
+
 thread_local! {
-    static LANGUAGE: RefCell<Option<Result<Language, String>>> = const { RefCell::new(None) };
+    static RESOLVED: RefCell<Option<Result<ResolvedLanguage, String>>> = const { RefCell::new(None) };
 }
 
 struct SpanHit {
@@ -220,19 +224,34 @@ pub fn parse_file(path: &Path) -> Result<Json, Error> {
 }
 
 fn language() -> Result<Language, Error> {
-    LANGUAGE.with(|slot| {
+    // Reusing one compiled graph for a second parse can leave `Runtime::run`
+    // yielding forever. Resolution is cached. Each parse compiles its own graph.
+    let resolved = resolved()?;
+    let compiled = CompiledModuleGraph::compile(Rc::clone(&resolved.graph))
+        .map_err(|error| Error::new(error.to_string()))?;
+    Ok(Language {
+        graph: Rc::new(compiled),
+        entry: resolved.entry.clone(),
+    })
+}
+
+fn resolved() -> Result<ResolvedLanguage, Error> {
+    RESOLVED.with(|slot| {
         if slot.borrow().is_none() {
-            *slot.borrow_mut() = Some(load_language());
+            *slot.borrow_mut() = Some(load_resolved());
         }
         match slot.borrow().as_ref() {
-            Some(Ok(language)) => Ok(language.clone()),
+            Some(Ok(language)) => Ok(ResolvedLanguage {
+                graph: Rc::clone(&language.graph),
+                entry: language.entry.clone(),
+            }),
             Some(Err(error)) => Err(Error::new(error.clone())),
             None => Err(Error::new("Coleslaw language failed to load")),
         }
     })
 }
 
-fn load_language() -> Result<Language, String> {
+fn load_resolved() -> Result<ResolvedLanguage, String> {
     let mut resolver = Resolver::from_cwd().map_err(|error| error.to_string())?;
     let root = Url::parse("file:///coleslaw/builtin/").map_err(|error| error.to_string())?;
     if DECLARATIONS.is_empty() {
@@ -256,8 +275,7 @@ fn load_language() -> Result<Language, String> {
     let graph = resolver
         .load_graph(&entry)
         .map_err(|error| error.to_string())?;
-    let graph = Rc::new(CompiledModuleGraph::compile(graph).map_err(|error| error.to_string())?);
-    Ok(Language { graph, entry })
+    Ok(ResolvedLanguage { graph, entry })
 }
 
 fn lockfile() -> Lockfile {

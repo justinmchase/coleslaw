@@ -1,4 +1,4 @@
-use crate::check::check_file;
+use crate::check::{check_file, checked_module};
 use crate::error::Error;
 use crate::execute;
 use crate::lower::prepare;
@@ -95,8 +95,7 @@ pub fn run(command: Command) -> Result<RunResult, Error> {
 }
 
 fn compile_source(path: &Path) -> Result<RunResult, Error> {
-    check_file(path)?;
-    let module = parse_file(path)?;
+    let module = checked_module(path)?;
     let prepared = prepare(&module)?;
     World::check(&prepared.program).map_err(|error| Error::new(error.to_string()))?;
     let artifact = artifact_path(path);
@@ -121,8 +120,7 @@ fn run_source(
     arguments: Vec<String>,
     environment: Vec<(String, String)>,
 ) -> Result<RunResult, Error> {
-    check_file(path)?;
-    let module = parse_file(path)?;
+    let module = checked_module(path)?;
     let prepared = prepare(&module)?;
     let execution = execute::execute(prepared.program, &module, arguments, environment)?;
     Ok(RunResult {
