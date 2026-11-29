@@ -28,9 +28,9 @@ Expected behavior:
 
 - A real HTTP request MUST bind the declared request shapes, invoke exactly
   one manager operation, and execute its command through the aggregate kernel.
-- The aggregate MUST evolve through declared events and save state and events
-  atomically. A repeated request MUST decide against the saved state rather
-  than reset it.
+- The aggregate MUST evolve through the declared event and save the current
+  document in Kith Store. A repeated request MUST decide against that document
+  rather than reset it. The scene MUST NOT append an event log.
 - The manager MUST check input and result shapes. It MUST NOT receive direct
   aggregate storage access or call effects. Failed command outcomes MUST retain
   any may-have-committed warning.
@@ -54,6 +54,7 @@ Postconditions:
 
 - Tests MUST exercise a real loopback HTTP listener with declarative source,
   successful mutation, repeat behavior, refusal, and cleanup.
-- Citing tests are added with the Rust `cslw` compiler. None are in this tree.
-- The example MUST identify memory storage as non-durable and MUST NOT claim
-  production event delivery or unimplemented domain features.
+- Tests: `tests/compiler.rs`.
+- The example MUST say that state is the current Store document for this
+  process, that it is not an event log, and that it does not outlive the
+  process. It MUST NOT claim production event delivery.

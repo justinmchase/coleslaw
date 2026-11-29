@@ -20,18 +20,22 @@ Preconditions:
 
 Expected behavior:
 
-- The runtime MUST Load, Decide, Evolve, Check, and Save with events in order.
-- Only emitted events MAY change fields or state; an unhandled event MUST be a
-  no-op and an unhandled command MUST be rejected.
-- A zero-event accepted command MUST NOT call Save or increment version.
-- Event/field/invariant violations MUST reject without saving.
-- Conflicts MUST retry from Load up to `commandAttempts`, default three, and
-  exhaustion MUST report conflicted.
-- Unknown Save outcomes MUST fail with an explicit may-have-committed warning;
-  failures other than conflicts MUST NOT retry.
-- Loaded invalid state MUST fail rather than become a business rejection.
-- Memory storage MUST copy state and atomically record events with the state.
+- The scene MUST Load, Decide, Evolve, Check, and Save with events in order.
+  Load sends Kith Store `"Load"`. Save sends Kith Store `"Save"`.
+- Only emitted events MAY change fields or state. The counter command emits
+  one `Incremented` event, and that event sets the stored count.
+- A missing document MUST be created at Store version 1. One event MUST
+  increase the stored version by one. The scene MUST NOT send version 0.
+- The saved document is the source of truth. The scene MUST NOT append an
+  event log. The attempt's events MUST be returned to the caller.
+- A Store `"Conflict"` MUST run the command again from Load. Three attempts,
+  counting the first, MUST end as conflicted.
+- A Store `"Error"` MUST end the command as failed with `mayHaveCommitted`
+  false and MUST NOT retry.
+- Clock time is one `"Now"` per save attempt. The decision expression MUST
+  NOT read the wall. The scene MUST NOT call `(id)` and MUST NOT construct
+  `Timer`.
 
 Postconditions:
 
-- Citing tests are added with the Rust `cslw` compiler. None are in this tree.
+- Tests: `tests/compiler.rs`.

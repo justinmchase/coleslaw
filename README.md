@@ -8,9 +8,11 @@ may send.
 Coleslaw is a Rust project on `uffda-runtime` and `kith-runtime`. It does not
 reimplement those libraries. The published `uffda` CLI compiles the `.uff`
 grammar, and the `cslw` binary embeds that grammar. `parse` and `check` are
-implemented. `compile` and `run` fail with a diagnostic until a program is
-lowered to a Kith scene. Deno, JSR TypeScript packages, and TypeScript host
-factories are not part of the project.
+implemented. `compile` and `run` execute
+[counter-runtime.clsw](./examples/domain/counter-runtime.clsw) as one Kith
+scene. Any other program fails with a diagnostic and writes nothing. Deno,
+JSR TypeScript packages, and TypeScript host factories are not part of the
+project.
 
 ## What is in this tree
 
@@ -23,17 +25,24 @@ is not a TypeScript dependency.
 
 `cslw` commands are `parse`, `check`, `compile`, `run`, and `--version`. `fmt`
 stays deferred. `parse` prints a syntax tree. `check` resolves and checks
-without constructing actors. `compile` and `run` report that lowering the
-program to a Kith scene is the next step. Invalid input and runtime failure
-exit nonzero. Checking does not start host drivers or run turns.
+without constructing actors or starting host drivers. `compile` of the counter
+program writes `counter-runtime.clsw.ast` and does not listen. `run` of that
+program, or of the artifact, dispatches the scene: config comes from Process,
+the counter lives in Store, the time comes from Clock, and one HTTP route is
+served by Server. The command takes its identity from the path, so the scene
+does not call `(id)`. The program has no deadline, so the scene does not
+construct Timer. A program outside that scene fails with `this program is
+outside the lowered counter scene`. Invalid input and runtime failure exit
+nonzero.
 
 ## Settings and explicit composition
 
 The [Types specification](./.agents/specifications/types.spec.md) defines the
 value and identity model. It is a design contract, not implemented syntax yet.
 [counter.clsw](./examples/domain/counter.clsw) is that design.
-[counter-runtime.clsw](./examples/domain/counter-runtime.clsw) is the earlier
-slice's source. Nothing in this tree executes either file.
+[counter-runtime.clsw](./examples/domain/counter-runtime.clsw) is the program
+`compile` and `run` execute. Its state is the current Store document for that
+process. It is not an event log, and it does not outlive the process.
 
 ```text
 export config Settings {
@@ -149,5 +158,5 @@ Specifications are authoritative. See the
 [implementation plan](./docs/implementation-plan.md) records the removed Deno
 slice. Do not treat it as the current build plan.
 
-The application-shell requirements still state the `cslw` contract. Nothing
-in this tree cites them until the Rust compiler lands.
+The application-shell requirements state the `cslw` contract. `tests/compiler.rs`
+cites them.

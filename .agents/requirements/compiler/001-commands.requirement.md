@@ -1,6 +1,6 @@
 ---
 id: compiler-001
-title: cslw parses and checks with the embedded grammar and defers lowering
+title: cslw parses and checks with the embedded grammar
 spec_ref:
   - ".agents/specifications/application-shell.spec.md#cli-and-artifacts"
   - ".agents/specifications/overview.spec.md#compilation"
@@ -22,11 +22,11 @@ Expected behavior:
 - `cslw parse` MUST print a syntax tree and MUST NOT start a component.
 - `cslw check` MUST resolve and validate a program and MUST NOT start a host
   driver or run a turn. A valid program MUST print `ok`.
-- `cslw compile` of a checked program MUST fail with the diagnostic
-  `lowering this program to a Kith scene is the next step` and MUST NOT write
-  an artifact.
-- `cslw run` of a checked program MUST fail with that same diagnostic and MUST
-  NOT dispatch a scene.
+- `cslw compile` of a program outside the lowered counter scene MUST fail with
+  the diagnostic `this program is outside the lowered counter scene` and MUST
+  NOT write an artifact.
+- `cslw run` of that program MUST fail with that same diagnostic and MUST NOT
+  dispatch a scene.
 - `cslw run` of an artifact whose `version` is not the compiler version MUST
   fail with `incompatible artifact version`.
 - `cslw run` of an artifact that lists a dependency with `present` false MUST

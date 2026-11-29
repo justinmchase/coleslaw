@@ -3,13 +3,14 @@
 Testable requirements derived from the chapters in
 [`../specifications/`](../specifications/README.md), one per file under a topic
 folder. Each cites the section it refines in `spec_ref`. Citing tests live in
-`tests/compiler.rs` for the requirements that compiler covers. Execution
-requirements that need a lowered Kith scene are still uncited.
+`tests/compiler.rs` for the requirements that compiler covers, including the
+lowered counter scene.
 
 ## Compiler
 
 - [Commands](./compiler/001-commands.requirement.md)
 - [Send and field checks](./compiler/002-send-and-fields.requirement.md)
+- [Counter scene](./compiler/003-counter-scene.requirement.md)
 
 ## Application shell
 

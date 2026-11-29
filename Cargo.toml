@@ -3,7 +3,7 @@ name = "cslw"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "Coleslaw compiler: parse and check .clsw programs on Uffda and Kith"
+description = "Coleslaw compiler: parse, check, and run the counter program on Uffda and Kith"
 repository = "https://github.com/justinmchase/coleslaw"
 publish = false
 
@@ -15,10 +15,10 @@ name = "cslw"
 path = "src/main.rs"
 
 [dependencies]
-kith-runtime = { git = "https://github.com/justinmchase/kith", rev = "90ba224a7656e7cb61f5bbfaf5ee4ca99850dcac" }
+kith-runtime = { git = "https://github.com/justinmchase/kith", rev = "bd0d033da046eb3f6b743b80a5ac356800efbec9" }
 serde_json = { version = "1", features = ["preserve_order"] }
-uffda-runtime = { git = "https://github.com/justinmchase/uffda", rev = "61c06f3eb2dff9f9f399e110754691024b06e468", default-features = false }
+uffda-runtime = { git = "https://github.com/justinmchase/uffda", rev = "bdd9526d9d5de96ecf8125180dfe56fcb4433f9f", default-features = false }
 url = "2"
 
 [build-dependencies]
-uffda-build = { git = "https://github.com/justinmchase/uffda", rev = "61c06f3eb2dff9f9f399e110754691024b06e468" }
+uffda-build = { git = "https://github.com/justinmchase/uffda", rev = "bdd9526d9d5de96ecf8125180dfe56fcb4433f9f" }

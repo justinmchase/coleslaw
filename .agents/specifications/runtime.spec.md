@@ -57,20 +57,23 @@ section says what each step reads and writes.
    what failed.
 5. **Save.** Ask the state store to store the new state with its version
    increased by the number of events, on the condition that the stored version
-   is still the one loaded, and in the same transaction to record an event
-   record for each event and any messages the manager enqueues (see
+   is still the one loaded. The scene `compile` and `run` execute stores that
+   document and returns the attempt's events to the caller. It does not append
+   an event log. Recording an event record for each event and any messages the
+   manager enqueues, in the same transaction, is the later relay design (see
    [recording events](#recording-events) and
    [outbox messages](#outbox-messages)).
 
 - Load and Save MUST be the only steps that touch storage. Decide, Evolve, and
   Check MUST be pure computations over the loaded state and the command.
-- Save MUST be atomic: the new state, every one of its event records, and every
-  message the manager enqueues are stored together, or nothing is. Events and
-  messages wait in the same store as the state until they are relayed.
-- Save MUST succeed only if the stored version equals the version loaded. For an
-  aggregate with no stored state the loaded version is zero, so of two commands
-  emitting events and racing to create one aggregate at most one saves against
-  version zero.
+- Save MUST be atomic for the document it stores: the new state is stored, or
+  nothing is. The later relay design stores every event record and every
+  enqueued message with that state. The executing scene stores the document
+  only. Events of the attempt are the decision result returned to the caller.
+- Save MUST succeed only if the stored version equals the version loaded. A
+  missing document has no stored version. The executing scene asks Store to
+  create it, and Store assigns version 1. The scene does not send version 0.
+  Of two commands racing to create one aggregate, at most one save succeeds.
 - A decision accepted with no events MUST save nothing and record nothing,
   including no messages attached by its manager. It cannot conflict, and its
   outcome is accepted with the version loaded.
@@ -333,8 +336,8 @@ no technology for them and the config chooses their implementations.
 - Coleslaw MUST NOT implement those runtime services. The state store is
   Kith's `Store`. The clock and the only timer are Kith's `Clock` and `Timer`.
   A local run uses those children, in one process, with no technology chosen
-  (see [startup](./startup.spec.md#services)). Until `Store` exists, Coleslaw
-  does not ship a stand-in document store.
+  (see [startup](./startup.spec.md#services)). Coleslaw does not ship a
+  stand-in document store.
 - Which implementation a process uses MUST be chosen by its config, as for any
   service, so the same program runs in memory locally and on a database and a
   broker in production.
@@ -346,6 +349,29 @@ no technology for them and the config chooses their implementations.
 - A failed call to a runtime service is a failure, not an outcome the program
   handles: a command whose Load or Save fails ends as failed, and a relay or
   delivery step that fails leaves its record pending.
+
+## The lowered counter scene
+
+`cslw compile` and `cslw run` execute one program,
+`examples/domain/counter-runtime.clsw`. For that scene:
+
+- Stored state is the current document in Kith `Store`. The scene does not
+  append an event log. The events of an attempt are returned to the caller. A
+  later command loads the saved document and decides against it.
+- A missing document is created. Its first saved version is 1. One event
+  increases the stored version by one.
+- A conflict runs the command again from Load. Three attempts, counting the
+  first, end as conflicted. A store error ends the command as failed and is
+  not retried.
+- The current time comes from `Clock`, once per save attempt, and is stored
+  with the document. The decision expression does not read the wall.
+- The program declares no deadline, so the scene does not construct `Timer`.
+  The command's identity comes from the request path, so the scene does not
+  call `(id)`.
+- Config comes from `Process`. One HTTP route is served by `Server`.
+
+The event records, outbox messages, and relays described above are the later
+design. They are not what this scene does.
 
 ## Checkability
 

@@ -162,8 +162,9 @@ pub fn parse_source(source: &str, name: &str) -> Result<Json, Error> {
 }
 
 pub fn project_pattern(pattern: &Json, input: &Json) -> Result<Option<Json>, Error> {
-    let pattern = kith_runtime::host::parse_pattern(pattern)
-        .map_err(|error| Error::new(error.to_string()))?;
+    let pattern =
+        uffda_runtime::json::from_str::<uffda_runtime::pattern::Pattern>(&pattern.to_string())
+            .map_err(|error| Error::new(error.to_string()))?;
     let input = to_uffda_json(input)?;
     let mut runtime = Runtime::for_pattern(pattern, input, InputMode::Scalar)
         .map_err(|error| Error::new(error.to_string()))?;

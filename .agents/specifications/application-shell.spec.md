@@ -138,15 +138,20 @@ capitals.
 - `cslw check` MUST resolve and validate an application without starting host
   drivers or running turns.
 - `cslw compile` writes a versioned artifact only after the program has been
-  lowered to a Kith scene. Until that lowering exists, `compile` MUST fail
-  with the diagnostic `lowering this program to a Kith scene is the next step`
-  and MUST NOT write an artifact or start a scene.
+  lowered to a Kith scene. The program it lowers is
+  `examples/domain/counter-runtime.clsw`. `compile` of that program MUST write
+  an artifact whose `version` is this compiler's version, and MUST NOT start
+  host drivers. A program outside that scene MUST fail with the diagnostic
+  `this program is outside the lowered counter scene` and MUST NOT write an
+  artifact or start a scene.
 - `cslw run` builds one Kith scene for the selected mode and lets Kith dispatch
-  it. Until that lowering exists, `run` of a checked program MUST fail with
-  the same diagnostic and MUST NOT dispatch a scene. An artifact whose
-  `version` is not this compiler's version MUST be rejected as an incompatible
-  artifact version. An artifact dependency marked not present MUST be rejected
-  as a stale dependency. Neither rejection executes the artifact.
+  it. `run` of the counter program MUST dispatch that scene. `run` of a
+  program outside that scene MUST fail with the same diagnostic and MUST NOT
+  dispatch. `run` of an artifact loads the embedded scene and MUST NOT parse
+  the `.clsw` source again. An artifact whose `version` is not this compiler's
+  version MUST be rejected as an incompatible artifact version. An artifact
+  dependency marked not present MUST be rejected as a stale dependency.
+  Neither rejection executes the artifact.
 - Invalid source, imports, settings, descriptors, and execution failures MUST
   produce diagnostics and a nonzero process exit. A supported empty result
   MUST NOT be used as a fallback for unsupported behavior.
