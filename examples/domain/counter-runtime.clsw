@@ -1,5 +1,6 @@
 # Runnable legacy syntax; see counter.clsw for the specified design.
-# Counter state is process-local and non-durable; recorded events are not delivered.
+# State is the current Store document for this process. It is not an event log
+# and it does not outlive the process. A command's events are returned to the caller.
 export context CounterContext {
   counter: Counter;
   manager: CounterManager(counter);

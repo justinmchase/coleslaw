@@ -1,8 +1,13 @@
-use cslw::{check_source, parse_source, resolve_config, Input, LOWERING};
+use cslw::{check_source, parse_source, resolve_config, Input, OUTSIDE};
 use serde_json::Value as Json;
 use std::fs;
-use std::path::PathBuf;
-use std::process::Command;
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
 
 fn bin() -> &'static str {
     env!("CARGO_BIN_EXE_cslw")
@@ -440,16 +445,12 @@ fn req_application_shell_007_separates_parse_check_and_lowering() {
     let before = fs::read_dir(&dir).unwrap().count();
     let compiled = run(&["compile", path]);
     assert!(!compiled.status.success());
-    assert!(
-        stderr(&compiled).contains(LOWERING),
-        "{}",
-        stderr(&compiled)
-    );
+    assert!(stderr(&compiled).contains(OUTSIDE), "{}", stderr(&compiled));
     assert_eq!(fs::read_dir(&dir).unwrap().count(), before);
 
     let ran = run(&["run", path]);
     assert!(!ran.status.success());
-    assert!(stderr(&ran).contains(LOWERING), "{}", stderr(&ran));
+    assert!(stderr(&ran).contains(OUTSIDE), "{}", stderr(&ran));
 
     let fmt = run(&["fmt", path]);
     assert!(!fmt.status.success());
@@ -607,6 +608,317 @@ aggregate Counter {
     let message = field.to_string();
     assert!(message.contains("duplicate"), "{message}");
     assert!(message.contains("missing"), "{message}");
+}
+
+#[test]
+// req:compiler-003 req:application-shell-009 req:application-shell-010
+fn req_compiler_003_runs_the_counter_scene() {
+    let source = include_str!("../examples/domain/counter-runtime.clsw");
+    let dir = temp("counter-scene");
+    let path = dir.join("counter-runtime.clsw");
+    fs::write(&path, source).unwrap();
+
+    let checked = run_in(&dir, &["check", "counter-runtime.clsw"]);
+    assert!(checked.status.success(), "{}", stderr(&checked));
+    assert_eq!(String::from_utf8_lossy(&checked.stdout), "ok\n");
+
+    let compiled = run_in(&dir, &["compile", "counter-runtime.clsw"]);
+    assert!(compiled.status.success(), "{}", stderr(&compiled));
+    let artifact = dir.join("counter-runtime.clsw.ast");
+    assert!(artifact.is_file(), "compile writes the artifact");
+    let document: Json = serde_json::from_str(&fs::read_to_string(&artifact).unwrap()).unwrap();
+    assert_eq!(document["version"], env!("CARGO_PKG_VERSION"));
+    let program = serde_json::to_string(&document["program"]).unwrap();
+    for kind in ["Clock", "Store", "Server", "Process"] {
+        assert!(program.contains(kind), "{kind} missing from {program}");
+    }
+    assert!(!program.contains("Timer"), "{program}");
+    assert!(!invokes_id(&document["program"]), "{program}");
+    assert!(program.contains("Now"), "{program}");
+    assert!(program.contains("Conflict"), "{program}");
+    assert!(program.contains("Again"), "{program}");
+    assert!(program.contains("\"add\""), "{program}");
+
+    let server = Server::start(&dir, &["run", "counter-runtime.clsw"]);
+    let first = server.request(
+        "POST",
+        "/counters/abc",
+        Some("application/json"),
+        Some(br#"{"by":2}"#),
+    );
+    assert_eq!(first.status, 200, "{first:?}");
+    assert_eq!(first.header("content-type"), Some("application/json"));
+    assert_eq!(first.json["kind"], "accepted");
+    assert_eq!(first.json["version"], 1);
+    assert_eq!(first.json["events"][0]["payload"]["count"], 2);
+    assert_eq!(first.json["events"][0]["payload"]["id"], "abc");
+    assert_eq!(first.json["events"][0]["name"], "Incremented");
+
+    let second = server.request(
+        "POST",
+        "/counters/abc",
+        Some("application/json"),
+        Some(br#"{"by":3}"#),
+    );
+    assert_eq!(second.status, 200, "{second:?}");
+    assert_eq!(second.json["version"], 2);
+    assert_eq!(second.json["events"][0]["payload"]["count"], 5);
+
+    let method = server.request("GET", "/counters/abc", None, None);
+    assert_eq!(method.status, 405, "{method:?}");
+    assert_eq!(method.header("allow"), Some("POST"));
+    assert_eq!(
+        method.header("content-type"),
+        Some("application/problem+json")
+    );
+
+    let missing = server.request(
+        "POST",
+        "/nope",
+        Some("application/json"),
+        Some(br#"{"by":1}"#),
+    );
+    assert_eq!(missing.status, 404, "{missing:?}");
+
+    let query = server.request(
+        "POST",
+        "/counters/abc?x=1",
+        Some("application/json"),
+        Some(br#"{"by":1}"#),
+    );
+    assert_eq!(query.status, 400, "{query:?}");
+
+    let broken = server.request(
+        "POST",
+        "/counters/abc",
+        Some("application/json"),
+        Some(b"{"),
+    );
+    assert_eq!(broken.status, 400, "{broken:?}");
+
+    let extra = server.request(
+        "POST",
+        "/counters/abc",
+        Some("application/json"),
+        Some(br#"{"by":1,"extra":true}"#),
+    );
+    assert_eq!(extra.status, 400, "{extra:?}");
+
+    let text = server.request(
+        "POST",
+        "/counters/abc",
+        Some("text/plain"),
+        Some(b"{\"by\":1}"),
+    );
+    assert_eq!(text.status, 415, "{text:?}");
+
+    let port = server.port;
+    drop(server);
+    let closed = TcpStream::connect(("127.0.0.1", port));
+    assert!(
+        closed.is_err(),
+        "the listener is closed after the process stops"
+    );
+
+    let artifact_server = Server::start(&dir, &["run", "counter-runtime.clsw.ast"]);
+    let from_artifact = artifact_server.request(
+        "POST",
+        "/counters/from-artifact",
+        Some("application/json"),
+        Some(br#"{"by":4}"#),
+    );
+    assert_eq!(from_artifact.status, 200, "{from_artifact:?}");
+    assert_eq!(from_artifact.json["events"][0]["payload"]["count"], 4);
+    drop(artifact_server);
+
+    let rejected = Command::new(bin())
+        .current_dir(&dir)
+        .args(["run", "counter-runtime.clsw"])
+        .env("MODE", "nope")
+        .env("PORT", "9")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn");
+    let rejected = finish_child(rejected, Duration::from_secs(8));
+    let rejected_out = format!(
+        "{}{}",
+        String::from_utf8_lossy(&rejected.stdout),
+        stderr(&rejected)
+    );
+    assert!(!rejected.status.success(), "{rejected_out}");
+    assert!(
+        rejected_out.contains("No mode matches") || rejected_out.contains("does not match"),
+        "{rejected_out}"
+    );
+    assert!(!rejected_out.contains("Server running"), "{rejected_out}");
+}
+
+fn invokes_id(value: &Json) -> bool {
+    if value.get("kind").and_then(Json::as_str) == Some("invocation")
+        && value.pointer("/expression/name").and_then(Json::as_str) == Some("id")
+    {
+        return true;
+    }
+    match value {
+        Json::Array(items) => items.iter().any(invokes_id),
+        Json::Object(map) => map.values().any(invokes_id),
+        _ => false,
+    }
+}
+
+struct Response {
+    status: u16,
+    headers: Vec<(String, String)>,
+    json: Json,
+}
+
+impl std::fmt::Debug for Response {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Response")
+            .field("status", &self.status)
+            .field("headers", &self.headers)
+            .field("json", &self.json)
+            .finish()
+    }
+}
+
+impl Response {
+    fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    }
+}
+
+struct Server {
+    child: Child,
+    port: u16,
+}
+
+impl Server {
+    fn start(dir: &Path, args: &[&str]) -> Self {
+        let mut child = Command::new(bin())
+            .current_dir(dir)
+            .args(args)
+            .env("HOST_NAME", "127.0.0.1")
+            .env("PORT", "0")
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("spawn cslw");
+        let mut stderr = child.stderr.take().expect("stderr");
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || {
+            let mut buf = Vec::new();
+            let mut byte = [0u8; 1];
+            while stderr.read(&mut byte).unwrap_or(0) == 1 {
+                buf.push(byte[0]);
+                if buf.ends_with(b"\n") && buf.windows(7).any(|window| window == b"http://") {
+                    let _ = tx.send(buf);
+                    return;
+                }
+            }
+            let _ = tx.send(buf);
+        });
+        let banner = rx
+            .recv_timeout(Duration::from_secs(15))
+            .unwrap_or_else(|_| Vec::new());
+        let text = String::from_utf8_lossy(&banner);
+        let port = text
+            .split("http://127.0.0.1:")
+            .nth(1)
+            .and_then(|rest| rest.split('/').next())
+            .and_then(|port| port.parse().ok())
+            .unwrap_or_else(|| panic!("server did not listen: {text}"));
+        Self { child, port }
+    }
+
+    fn request(
+        &self,
+        method: &str,
+        path: &str,
+        content_type: Option<&str>,
+        body: Option<&[u8]>,
+    ) -> Response {
+        let mut stream = TcpStream::connect(("127.0.0.1", self.port)).expect("connect");
+        stream.set_nodelay(true).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut head =
+            format!("{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n");
+        if let Some(content_type) = content_type {
+            head.push_str(&format!("Content-Type: {content_type}\r\n"));
+        }
+        if let Some(body) = body {
+            head.push_str(&format!("Content-Length: {}\r\n", body.len()));
+        }
+        head.push_str("\r\n");
+        stream.write_all(head.as_bytes()).unwrap();
+        stream.flush().unwrap();
+        // Kith Server's header read drops any body bytes in that same read.
+        // The body has to arrive on a later read, after the headers are consumed.
+        if let Some(body) = body {
+            thread::sleep(Duration::from_millis(100));
+            stream.write_all(body).unwrap();
+            stream.flush().unwrap();
+        }
+        let mut buf = Vec::new();
+        let mut tmp = [0u8; 1024];
+        loop {
+            match stream.read(&mut tmp) {
+                Ok(0) => break,
+                Ok(count) => buf.extend_from_slice(&tmp[..count]),
+                Err(error)
+                    if error.kind() == std::io::ErrorKind::WouldBlock
+                        || error.kind() == std::io::ErrorKind::TimedOut =>
+                {
+                    break;
+                }
+                Err(error) => panic!("{error}"),
+            }
+        }
+        parse_response(&buf)
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn parse_response(bytes: &[u8]) -> Response {
+    let text = String::from_utf8_lossy(bytes);
+    let (head, body) = text.split_once("\r\n\r\n").unwrap_or((text.as_ref(), ""));
+    let mut lines = head.lines();
+    let status = lines
+        .next()
+        .and_then(|line| line.split_whitespace().nth(1))
+        .and_then(|status| status.parse().ok())
+        .unwrap_or_else(|| panic!("status from {text}"));
+    let headers = lines
+        .filter_map(|line| line.split_once(':'))
+        .map(|(name, value)| (name.trim().to_string(), value.trim().to_string()))
+        .collect();
+    let json = serde_json::from_str(body).unwrap_or(Json::Null);
+    Response {
+        status,
+        headers,
+        json,
+    }
+}
+
+fn finish_child(child: Child, limit: Duration) -> std::process::Output {
+    let id = child.id();
+    thread::spawn(move || {
+        thread::sleep(limit);
+        let _ = Command::new("kill").arg(id.to_string()).status();
+    });
+    child.wait_with_output().expect("wait")
 }
 
 fn declaration<'a>(module: &'a Json, kind: &str, name: &str) -> &'a Json {

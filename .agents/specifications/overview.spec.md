@@ -292,15 +292,16 @@ wherever it can.
 - Coleslaw's grammar MUST be a Uffda language, declaring the `.clsw` extension,
   so Uffda's tools can find and parse Coleslaw source.
 - Compiling a program MUST parse each source file with the embedded grammar
-  and check the domain rules. `compile` writes a versioned artifact of a
-  lowered Kith scene. Until that lowering exists, `compile` MUST fail with a
-  diagnostic naming the step and MUST NOT write an artifact.
+  and check the domain rules. `compile` of
+  `examples/domain/counter-runtime.clsw` writes a versioned artifact of its
+  lowered Kith scene. A program outside that scene MUST fail with a diagnostic
+  naming the step and MUST NOT write an artifact.
 - An import of one Coleslaw file from another MUST resolve to the imported
   file's declarations. Source is never parsed again when a program runs.
 - `run` MUST build one Kith scene for the selected mode and let Kith dispatch
-  it. Until a program has been lowered to that scene, `run` MUST fail with a
-  diagnostic naming the step and MUST NOT dispatch. The runtime MUST NOT
-  interpret syntax trees on its own.
+  it. `run` of the counter program dispatches that scene. `run` of a program
+  outside that scene MUST fail with a diagnostic naming the step and MUST NOT
+  dispatch. The runtime MUST NOT interpret syntax trees on its own.
 - Compiled artifacts are build outputs: never edited, never committed, and
   always reproducible from the source.
 
@@ -326,8 +327,7 @@ checker itself will come later; the language MUST stay checkable now.
   `id`, called where the program needs one. Seeded randomness is Kith's
   `Random` component. `(rand Lo Hi)` and `Crypto` stay Kith's existing draws.
   A checker replaces `Clock` and `Random`. Coleslaw does not provide its own
-  clock, identity service, or random service, and it does not add a substitute
-  while Kith has not published `id`, `Random`, or `Store`.
+  clock, identity service, or random service.
 
 ## Uffda prerequisites
 

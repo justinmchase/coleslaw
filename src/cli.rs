@@ -1,16 +1,28 @@
-use crate::check::{self, check_file};
+use crate::check::{check_file, checked_module};
 use crate::error::Error;
+use crate::execute;
+use crate::lower::prepare;
 use crate::parse::parse_file;
-use crate::LOWERING;
-use serde_json::Value as Json;
+use kith_runtime::ast::Program;
+use kith_runtime::interpreter::World;
+use serde_json::{json, Value as Json};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug)]
 pub enum Command {
-    Parse { path: PathBuf },
-    Check { path: PathBuf },
-    Compile { path: PathBuf },
-    Run { path: PathBuf },
+    Parse {
+        path: PathBuf,
+    },
+    Check {
+        path: PathBuf,
+    },
+    Compile {
+        path: PathBuf,
+    },
+    Run {
+        path: PathBuf,
+        arguments: Vec<String>,
+    },
     Version,
 }
 
@@ -31,11 +43,12 @@ pub fn parse_args(args: &[String]) -> Result<Command, Error> {
                 .next()
                 .ok_or_else(|| Error::new(format!("usage: cslw {command} <file>")))?;
             let path = PathBuf::from(path);
+            let arguments = args.cloned().collect::<Vec<_>>();
             Ok(match command.as_str() {
                 "parse" => Command::Parse { path },
                 "check" => Command::Check { path },
                 "compile" => Command::Compile { path },
-                "run" => Command::Run { path },
+                "run" => Command::Run { path, arguments },
                 _ => unreachable!(),
             })
         }
@@ -70,23 +83,80 @@ pub fn run(command: Command) -> Result<RunResult, Error> {
                 code: 0,
             })
         }
-        Command::Compile { path } => {
-            refuse_until_lowered(&path)?;
-            Err(Error::new(LOWERING))
-        }
-        Command::Run { path } => {
+        Command::Compile { path } => compile_source(&path),
+        Command::Run { path, arguments } => {
+            let environment = std::env::vars().collect::<Vec<_>>();
             if looks_like_artifact(&path) {
-                return reject_artifact(&path);
+                return run_artifact(&path, arguments, environment);
             }
-            refuse_until_lowered(&path)?;
-            Err(Error::new(LOWERING))
+            run_source(&path, arguments, environment)
         }
     }
 }
 
-fn refuse_until_lowered(path: &Path) -> Result<(), Error> {
-    check::check_file(path)?;
-    Ok(())
+fn compile_source(path: &Path) -> Result<RunResult, Error> {
+    let module = checked_module(path)?;
+    let prepared = prepare(&module)?;
+    World::check(&prepared.program).map_err(|error| Error::new(error.to_string()))?;
+    let artifact = artifact_path(path);
+    let document = json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "program": prepared.program,
+        "module": module,
+        "dependencies": []
+    });
+    let text =
+        serde_json::to_string_pretty(&document).map_err(|error| Error::new(error.to_string()))?;
+    std::fs::write(&artifact, format!("{text}\n"))
+        .map_err(|error| Error::new(format!("cannot write {}: {error}", artifact.display())))?;
+    Ok(RunResult {
+        text: format!("{}\n", artifact.display()),
+        code: 0,
+    })
+}
+
+fn run_source(
+    path: &Path,
+    arguments: Vec<String>,
+    environment: Vec<(String, String)>,
+) -> Result<RunResult, Error> {
+    let module = checked_module(path)?;
+    let prepared = prepare(&module)?;
+    let execution = execute::execute(prepared.program, &module, arguments, environment)?;
+    Ok(RunResult {
+        text: execution.text,
+        code: execution.code,
+    })
+}
+
+fn run_artifact(
+    path: &Path,
+    arguments: Vec<String>,
+    environment: Vec<(String, String)>,
+) -> Result<RunResult, Error> {
+    let value = read_artifact(path)?;
+    let program =
+        serde_json::from_value::<Program>(value.get("program").cloned().unwrap_or(Json::Null))
+            .map_err(|error| Error::new(format!("artifact is missing a program: {error}")))?;
+    let module = value.get("module").cloned().unwrap_or(Json::Null);
+    if !module.is_object() {
+        return Err(Error::new("artifact is missing a module"));
+    }
+    let execution = execute::execute(program, &module, arguments, environment)?;
+    Ok(RunResult {
+        text: execution.text,
+        code: execution.code,
+    })
+}
+
+fn artifact_path(source: &Path) -> PathBuf {
+    let mut out = source.to_path_buf();
+    let name = source
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("program.clsw");
+    out.set_file_name(format!("{name}.ast"));
+    out
 }
 
 fn looks_like_artifact(path: &Path) -> bool {
@@ -99,7 +169,7 @@ fn looks_like_artifact(path: &Path) -> bool {
             .is_some_and(|name| name.ends_with(".clsw.ast"))
 }
 
-fn reject_artifact(path: &Path) -> Result<RunResult, Error> {
+fn read_artifact(path: &Path) -> Result<Json, Error> {
     let text = std::fs::read_to_string(path)
         .map_err(|error| Error::new(format!("cannot read {}: {error}", path.display())))?;
     let value = decode_artifact(&text)?;
@@ -121,7 +191,7 @@ fn reject_artifact(path: &Path) -> Result<RunResult, Error> {
             }
         }
     }
-    Err(Error::new(LOWERING))
+    Ok(value)
 }
 
 fn decode_artifact(text: &str) -> Result<Json, Error> {
