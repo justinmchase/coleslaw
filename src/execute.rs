@@ -32,7 +32,7 @@ pub fn execute(
         .collect::<Vec<_>>();
     world.replace_process(arguments, &pairs);
     let code = finish(&mut world, module, &prepared)?;
-    // Application jobs write through kith:stdio Stdout (real process stdout).
+    // Application jobs write through Coleslaw Stdio (real process stdout).
     if prepared.kind == PreparedKind::Application {
         return Ok(Execution {
             text: String::new(),

@@ -159,25 +159,25 @@ fn greet_format(state: &Json) -> Result<(Json, bool), Error> {
     let [step] = body else {
         return Err(outside("the start state must send exactly one message"));
     };
-    if kind(step) != Some("sendTo") || text(step, "port") != Some("stdout") {
-        return Err(outside("the start state must send to stdout"));
+    if kind(step) != Some("sendTo") || text(step, "port") != Some("stdio") {
+        return Err(outside("the start state must send to stdio"));
     }
     let message = array(step, "message");
     let Some(command) = message.first() else {
-        return Err(outside("the stdout send has no message"));
+        return Err(outside("the stdio send has no message"));
     };
-    let append_newline = if is_symbol(command, "Log") {
+    let append_newline = if is_symbol(command, "Log") || is_symbol(command, "Err") {
         true
     } else if is_symbol(command, "Write") {
         false
     } else {
-        return Err(outside("the stdout send must @Log or @Write"));
+        return Err(outside("the stdio send must @Log, @Write, or @Err"));
     };
     let Some(template) = message.get(1) else {
-        return Err(outside("the stdout send has no text"));
+        return Err(outside("the stdio send has no text"));
     };
     if kind(template) != Some("string") && string_literal(template).is_none() {
-        return Err(outside("the stdout send text must be a string"));
+        return Err(outside("the stdio send text must be a string"));
     }
     Ok((template.clone(), append_newline))
 }
@@ -192,7 +192,10 @@ fn application_program(model: &ApplicationModel) -> Result<Program, Error> {
         kind: "program".into(),
         imports: vec![
             import("kith:process", &["Process"]),
-            import("kith:stdio", &["Stdout"]),
+            // Stdio's live component owns stdin/stdout/stderr. Coleslaw source
+            // never imports kith:stdio; the interpreter binds the streams under
+            // the ambient Stdio service.
+            import("kith:stdio", &["Stdin", "Stdout", "Stderr"]),
             import("kith:encoding", &["utf8_encode"]),
         ],
         exports: vec![Export {
@@ -201,7 +204,7 @@ fn application_program(model: &ApplicationModel) -> Result<Program, Error> {
         }],
         decorators: Vec::new(),
         contracts: Vec::new(),
-        components: vec![application_component(model)],
+        components: vec![stdio_component(), application_component(model)],
         scenes: vec![Scene {
             kind: "scene".into(),
             name: "Main".into(),
@@ -213,7 +216,15 @@ fn application_program(model: &ApplicationModel) -> Result<Program, Error> {
                 None,
                 vec![
                     instance("Process", Some("proc"), vec![]),
-                    instance("Stdout", Some("stdout"), vec![]),
+                    instance(
+                        "Stdio",
+                        Some("stdio"),
+                        vec![
+                            instance("Stdin", Some("stdin"), vec![]),
+                            instance("Stdout", Some("stdout"), vec![]),
+                            instance("Stderr", Some("stderr"), vec![]),
+                        ],
+                    ),
                 ],
             ),
         }],
@@ -228,8 +239,94 @@ fn application_program(model: &ApplicationModel) -> Result<Program, Error> {
     Ok(program)
 }
 
+/// Coleslaw's ambient Stdio service: one component with stdin, stdout, and
+/// stderr ports. `@Log` / `@Write` / `@Err` / `@ReadLine` are the surface;
+/// the streams underneath are Kith edges the Coleslaw source never names.
+fn stdio_component() -> kith_runtime::ast::Component {
+    component(
+        "Stdio",
+        Vec::new(),
+        vec![
+            port("stdin", "Stdin"),
+            port("stdout", "Stdout"),
+            port("stderr", "Stderr"),
+        ],
+        vec![state(
+            "Ready",
+            true,
+            vec![
+                handler(
+                    &["down"],
+                    p_then(vec![p_eq(json!("Log")), p_var("text", "string")]),
+                    vec![send_to(
+                        "stdout",
+                        seq(vec![
+                            str_lit("Push"),
+                            call(
+                                "utf8_encode",
+                                vec![json!({"kind": "reference", "name": "text"})],
+                            ),
+                        ]),
+                    )],
+                ),
+                handler(
+                    &["down"],
+                    p_then(vec![p_eq(json!("Write")), p_var("text", "string")]),
+                    vec![send_to(
+                        "stdout",
+                        seq(vec![
+                            str_lit("Push"),
+                            call(
+                                "utf8_encode",
+                                vec![json!({"kind": "reference", "name": "text"})],
+                            ),
+                        ]),
+                    )],
+                ),
+                handler(
+                    &["down"],
+                    p_then(vec![p_eq(json!("Err")), p_var("text", "string")]),
+                    vec![send_to(
+                        "stderr",
+                        seq(vec![
+                            str_lit("Push"),
+                            call(
+                                "utf8_encode",
+                                vec![json!({"kind": "reference", "name": "text"})],
+                            ),
+                        ]),
+                    )],
+                ),
+                handler(
+                    &["down"],
+                    p_eq(json!("ReadLine")),
+                    vec![send_to("stdin", seq(vec![str_lit("Pull")]))],
+                ),
+                handler(
+                    &["up"],
+                    p_eq(json!("Pushed")),
+                    vec![lower::send_up(str_lit("Pushed"))],
+                ),
+                handler(
+                    &["up"],
+                    p_then(vec![p_eq(json!("Error")), p_var("reason", "any")]),
+                    vec![lower::send_up(seq(vec![
+                        str_lit("Error"),
+                        json!({"kind": "reference", "name": "reason"}),
+                    ]))],
+                ),
+            ],
+        )],
+    )
+}
+
 fn application_component(model: &ApplicationModel) -> kith_runtime::ast::Component {
     let start = model.start_state.as_str();
+    let log_command = if model.append_newline {
+        "Log"
+    } else {
+        "Write"
+    };
     component(
         &model.application,
         vec![
@@ -237,7 +334,7 @@ fn application_component(model: &ApplicationModel) -> kith_runtime::ast::Compone
             field("greeting", None),
             field("ready", Some(bool_lit(false))),
         ],
-        vec![port("proc", "Process"), port("stdout", "Stdout")],
+        vec![port("proc", "Process"), port("stdio", "Stdio")],
         vec![
             state(
                 "Start",
@@ -273,13 +370,10 @@ fn application_component(model: &ApplicationModel) -> kith_runtime::ast::Compone
                         vec![
                             assign("greeting", json!({"kind": "reference", "name": "greeting"})),
                             send_to(
-                                "stdout",
+                                "stdio",
                                 seq(vec![
-                                    str_lit("Push"),
-                                    call(
-                                        "utf8_encode",
-                                        vec![json!({"kind": "reference", "name": "greeting"})],
-                                    ),
+                                    str_lit(log_command),
+                                    json!({"kind": "reference", "name": "greeting"}),
                                 ]),
                             ),
                             goto("Writing"),
@@ -315,7 +409,7 @@ fn application_component(model: &ApplicationModel) -> kith_runtime::ast::Compone
                         &["up"],
                         p_then(vec![p_eq(json!("Error")), p_var("reason", "any")]),
                         vec![
-                            lower::expr(call("print", vec![str_lit("stdout push failed\n")])),
+                            lower::expr(call("print", vec![str_lit("stdio write failed\n")])),
                             send_to("proc", seq(vec![sym("Exit"), lower::num(1.0)])),
                             goto("Stopped"),
                         ],

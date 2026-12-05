@@ -186,21 +186,21 @@ job ends. It is never stored.
 - Each state that is not final MUST perform exactly one step when the machine
   enters it:
   - invoke an operation of a manager (see [managers](./managers.spec.md));
-  - or send a message to an imported service or host component (for example
-    `kith:stdio` Stdout);
+  - or send a message to a service (for example the standard `Stdio`
+    component);
   - or none, to choose the next state from the variables alone.
-- The hello-world `Greet` start state MUST send Stdout:
+- The hello-world `Greet` start state MUST send Stdio:
 
   ```text
-  send to stdout @Log "Hello {name}{mark}";
+  send to stdio @Log "Hello {name}{mark}";
   ```
 
   where `mark` is `!` for `@Exclamation`, `?` for `@Question`, and `!?` for
-  `@ExclamationQuestion`. `@Log` writes the text plus a newline; `@Write`
-  writes the text without a newline. The string uses Uffda string-pattern
-  interpolation (`{name}`, `{mark}`), not `format` with `{0}`. Text is the
-  normal encoding: the Coleslaw source MUST NOT call `utf8_encode`. The
-  expression that builds the text is pure; only the send performs I/O.
+  `@ExclamationQuestion`. `@Log` writes the text plus a newline. The string
+  uses Uffda string-pattern interpolation (`{name}`, `{mark}`), not `format`
+  with `{0}`. Text is the normal encoding: the Coleslaw source MUST NOT call
+  `utf8_encode` and MUST NOT import `kith:stdio`. The expression that builds
+  the text is pure; only the send performs I/O.
 - A step's arguments MUST be computed by expressions from the job's arguments
   and the variables.
 - A step's result is the operation's result: completed with its value, refused,

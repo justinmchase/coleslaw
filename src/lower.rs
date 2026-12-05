@@ -1583,7 +1583,7 @@ pub(crate) fn assign(field: &str, expression: Json) -> Statement {
     }
 }
 
-fn send_up(message: Json) -> Statement {
+pub(crate) fn send_up(message: Json) -> Statement {
     Statement::SendUp {
         message,
         after: None,

@@ -167,9 +167,9 @@ capitals.
   execute that Kith AST. Interpretation is by declaration shape
   (`application` or legacy `program`), not by sample file name. `run` of an
   `application` MUST apply the Application argv rules above. The hello-world
-  sample MUST print its greeting through `kith:stdio` Stdout. A module that
-  cannot be interpreted MUST fail with a diagnostic naming the step and MUST
-  NOT dispatch.
+  sample MUST print its greeting through the standard `Stdio` service
+  (`send to stdio @Log …`). A module that cannot be interpreted MUST fail
+  with a diagnostic naming the step and MUST NOT dispatch.
 - `run` of an artifact MUST load the embedded Coleslaw module and MUST NOT
   parse the `.clsw` source again. An artifact whose `version` is not this
   compiler's version MUST be rejected as an incompatible artifact version. An

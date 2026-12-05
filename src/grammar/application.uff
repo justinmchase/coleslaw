@@ -44,7 +44,8 @@ rule ColeslawExpression =
 rule AttributeArgument = e:ColeslawExpression -> e;
 
 # Uffda's ImportModuleSpecifier accepts only relative, `@`, and `jsr:` paths.
-# Coleslaw also imports Kith host modules such as `kith:stdio`.
+# Coleslaw may import other Kith host modules (process, encoding, …).
+# Stdio is a Coleslaw standard service and MUST NOT be imported as kith:stdio.
 # After TokenizerNoWhitespace every token is a string, so `Identifier*` would
 # also consume `;`. List names with an explicit terminator instead.
 rule HostModulePath =
@@ -486,9 +487,9 @@ rule JobField =
   }
 ;
 
-# Job start-state body for the hello slice: send a message to an imported
-# Stdout (or other) port. General job statement lowering comes later; hello
-# recognizes Greet and performs the prescribed Stdout write.
+# Job start-state body for the hello slice: send a message to a bound service
+# port (Stdio). General job statement lowering comes later; interpret
+# recognizes Greet and performs the prescribed Stdio @Log.
 rule JobSend =
   "send"
   "to"

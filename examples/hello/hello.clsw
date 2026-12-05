@@ -10,11 +10,9 @@
 #   cslw run examples/hello/hello.clsw job hello --name Justin
 #   cslw run examples/hello/hello.clsw job hello -n Justin -p Question
 #
-# Side effects (stdout) go through kith:stdio Stdout, not expressions.
-# Expressions stay pure. mark is @Exclamation->"!" @Question->"?"
-# @ExclamationQuestion->"!?".
-
-import "kith:stdio" Stdout;
+# Side effects go through the standard Stdio service (contract + component +
+# mock), not expressions and not kith:stdio. mark is @Exclamation->"!"
+# @Question->"?" @ExclamationQuestion->"!?".
 
 shape Punctuation =
   | Insensitive<@Exclamation> -> @Exclamation
@@ -31,14 +29,14 @@ job Hello {
   field punctuation: Punctuation = @Exclamation;
 
   start state Greet {
-    send to stdout @Log "Hello {name}{mark}";
+    send to stdio @Log "Hello {name}{mark}";
   }
 }
 
 [Name "job"]
 export mode JobMode: Job {
   services {
-    Stdout stdout;
+    Stdio stdio;
   }
   jobs {
     Hello hello;

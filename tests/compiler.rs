@@ -780,7 +780,11 @@ fn req_compiler_004_runs_the_hello_scene() {
     );
     let module = serde_json::to_string(&document["module"]).unwrap();
     assert!(module.contains("HelloApplication"), "{module}");
-    assert!(module.contains("kith:stdio"), "{module}");
+    assert!(module.contains("Stdio"), "{module}");
+    assert!(
+        !module.contains("kith:stdio"),
+        "Coleslaw source must not import kith:stdio: {module}"
+    );
 
     let default = run_in(&dir, &["run", "hello.clsw", "job", "hello"]);
     assert!(default.status.success(), "{}", stderr(&default));

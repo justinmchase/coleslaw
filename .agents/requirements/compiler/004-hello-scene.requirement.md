@@ -20,8 +20,9 @@ Preconditions:
 - The source is `examples/hello/hello.clsw`.
 - It declares an `application`, a Job mode `[Name "job"]`, a job
   `[Name "hello"]`, optional Args `name`/`n` and `punctuation`/`p`, shape
-  `Punctuation` with `Insensitive<>` arms, and imports `kith:stdio` Stdout.
-- Greet sends `send to stdout @Log "Hello {name}{mark}";`.
+  `Punctuation` with `Insensitive<>` arms, and binds ambient `Stdio` (no
+  `kith:stdio` import).
+- Greet sends `send to stdio @Log "Hello {name}{mark}";`.
 
 Expected behavior:
 
@@ -32,7 +33,8 @@ Expected behavior:
 - `cslw run examples/hello/hello.clsw job hello` MUST interpret that
   application AST into a Kith scene, print `Hello World!` followed by a
   newline on stdout, and exit 0. The Coleslaw source MUST NOT use
-  `utf8_encode` or `format` with `{0}` for that greeting.
+  `utf8_encode`, `format` with `{0}`, or `import "kith:stdio"` for that
+  greeting.
 - `cslw run … job hello --name Justin` MUST print `Hello Justin!\n`.
 - `cslw run … job hello -n Justin -p Question` MUST print `Hello Justin?\n`.
 - `cslw run … job hello -p ExclamationQuestion` MUST print `Hello World!?\n`.
