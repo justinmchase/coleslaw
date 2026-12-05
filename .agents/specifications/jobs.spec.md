@@ -19,19 +19,20 @@ A job is a named unit of work that runs once, in a job mode, such as a
 migration, a one-time correction, or recurring work like closing yesterday's
 orders. Like every entry point, it reaches the domain only through managers.
 
-- A job declaration MUST name the job, MAY declare its [arguments](#arguments),
-  and MUST declare the state machine it runs (see
-  [the job's state machine](#the-jobs-state-machine)).
+- A job declaration MUST name the job, MAY declare its [arguments](#arguments)
+  as fields with `[Arg …]` metadata, and MUST declare the state machine it runs
+  (see [the job's state machine](#the-jobs-state-machine)).
 - A job is owned: it MUST be a member of at most one context (see
-  [declaring a context](./modules.spec.md#declaring-a-context)). It MAY invoke
-  the managers of its own context only, since contexts never export managers,
-  and MAY use shapes and funcs freely.
-- A mode MUST reach a job through its context, which MUST export it, such as
-  `Catalog.MigratePrices` (see [the boundary](./modules.spec.md#the-boundary)).
-- A job MUST NOT send commands to aggregates, read projections, or call
-  services. A job that does any of these MUST be a compile error. What it needs
-  to read, and the current time or a new identity, it gets from a manager
-  operation.
+  [declaring a context](./modules.spec.md#declaring-a-context)), or it MAY be a
+  top-level export composed directly into a Job mode for the application-shell
+  subset. It MAY use shapes and funcs freely.
+- A mode MUST reach a job through its context export or through an explicit
+  job binding in the mode's `jobs` section (see
+  [the boundary](./modules.spec.md#the-boundary)).
+- A job MAY import and call [services](./services.spec.md) (for example a
+  standard Stdio component). Requiring every job effect to go through a manager
+  is deferred. A job MUST NOT send commands to aggregates or read projections
+  directly; those still go through managers when the domain is present.
 - Job mode permits full collection traversal through those manager operations,
   with every page still bounded by [queries](./queries.spec.md#mode-capability).
   The permission belongs to the mode, not to a job declaration.
@@ -41,25 +42,31 @@ orders. Like every entry point, it reaches the domain only through managers.
 
 ## Arguments
 
-A job's arguments are the input it starts with. They come from the same input as
-the rest of the config, and are parsed the same way.
+A job's arguments are the input it starts with after the application and Job
+mode have sliced mode and job names off argv (see
+[application shell](./application-shell.spec.md#application-and-argv)).
 
-- A job's arguments MUST be declared as the config declaration declares
-  settings: a tree of named arguments, each with a shape (see
-  [the config declaration](./config.spec.md#the-config-declaration)).
-- An argument MAY give a default, or be optional, through its shape. An argument
-  with neither is required.
+- A job argument MUST be a `field` with a shape and an optional default. Field
+  patterns MUST NOT require wrapping parentheses: `name: string = "World";` is
+  the form; `name: (string) = "World";` MUST NOT be required.
+- Each argument field MUST carry an `[Arg …]` attribute. The Arg decorator's
+  metadata names the CLI flags that fill the field (long and optional short),
+  and whether the argument is optional. Example:
+  `[Arg @Optional "name" | "n"] field name: string = "World";`
+- An argument MAY give a default on the field. An argument marked `@Optional`
+  without a default MAY be absent. An argument with neither `@Optional` nor a
+  default is required.
 - An argument MAY be marked secret, and is then treated as a secret setting is.
 - An argument's shape MUST accept only data (see
   [data](./patterns-as-types.spec.md#data)).
-- Values arrive as strings, and an argument's shape MUST parse them, as a
-  setting's shape does (see
-  [parsing input into config](./config.spec.md#parsing-input-into-config)). For
-  example, an argument `since` whose shape matches a string such as `2026-01-01`
-  and projects a date gives the job a date.
-- The arguments of the job a process runs are settings of its config, and are
-  checked when the rest of its config is. The arguments of every other job are
-  not part of its config.
+- Remaining argv after the job name arrives as strings (and boolean-like flag
+  presence). A standard-library mapper used by Job mode MUST match those values
+  against each field's shape, including projections such as
+  `Insensitive<@Question> -> @Question`, and MUST apply defaults for absent
+  optional args. Short flags declared on Arg MUST be accepted; named flags MUST
+  win over defaults.
+- Only the selected job's arguments are checked for a run. Arguments of every
+  other job are not part of that run's input.
 
 ## Selecting a job
 
@@ -169,6 +176,7 @@ job ends. It is never stored.
 - Each state that is not final MUST perform exactly one step when the machine
   enters it:
   - invoke an operation of a manager (see [managers](./managers.spec.md));
+  - or send a message to an imported service (for example Stdio);
   - or none, to choose the next state from the variables alone.
 - A step's arguments MUST be computed by expressions from the job's arguments
   and the variables.

@@ -1,0 +1,47 @@
+# First Coleslaw application: a Job mode that greets on stdout.
+#
+# Argv slicing (Application → mode → job):
+#   argv[0]  → mode [Name …]   (e.g. "job")
+#   argv[1]  → job  [Name …]   (e.g. "hello")
+#   rest     → job field Args via [Arg …] (e.g. --name / -n, --punctuation / -p)
+#
+# Intended invocation:
+#   cslw run examples/hello/hello.clsw job hello
+#   cslw run examples/hello/hello.clsw job hello --name Justin
+#   cslw run examples/hello/hello.clsw job hello -n Justin -p Question
+#
+# Side effects (stdout) go through an imported Stdio component, not expressions.
+# Expressions stay pure. Stdio is host/native; this app only imports and uses it.
+
+shape Punctuation =
+  | Insensitive<@Exclamation> -> @Exclamation
+  | Insensitive<@Question> -> @Question
+  | Insensitive<@ExclamationQuestion> -> @ExclamationQuestion
+  ;
+
+[Name "hello"]
+job Hello {
+  [Arg @Optional "name" | "n"]
+  field name: string = "World";
+
+  [Arg @Optional "punctuation" | "p"]
+  field punctuation: Punctuation = @Exclamation;
+
+  start state Greet {
+    # Use Stdio to write "Hello {name}{mark}" then exit.
+    # @Exclamation -> "!"  @Question -> "?"  @ExclamationQuestion -> "!?"
+  }
+}
+
+[Name "job"]
+export mode JobMode: Job {
+  jobs {
+    Hello hello;
+  }
+}
+
+export application HelloApplication {
+  modes {
+    JobMode;
+  }
+}

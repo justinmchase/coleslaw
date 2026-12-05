@@ -71,12 +71,12 @@ survive storage unchanged. Data is the set of values that can.
   - plain objects whose keys are strings and whose values are data;
   - maps whose keys are primitive data and whose values are data;
   - sets whose members are primitive data.
-- Primitive data is `undefined`, `null`, a boolean, a number, a bigint, or a
-  string. Map keys and set members are limited to primitive data because
-  JavaScript compares any other key by identity, and identity does not survive
-  storage.
-- Functions, symbols, host error objects, class instances, promises, and every
-  other value not listed MUST NOT be data. Host errors are excluded because what
+- Primitive data is `undefined`, `null`, a boolean, a number, a bigint, a
+  string, or a registry symbol (written `@Name` in source). Map keys and set
+  members are limited to primitive data that survives storage; registry
+  symbols MAY be map keys when the runtime stores them by spelling.
+- Functions, host error objects, class instances, promises, and every other
+  value not listed MUST NOT be data. Host errors are excluded because what
   they carry, such as a stack trace, depends on the host rather than the domain.
   A rejection's reason and an aggregate's modeled error occurrences are domain
   data, not host errors (see [errors](./errors.spec.md)).
@@ -86,7 +86,10 @@ survive storage unchanged. Data is the set of values that can.
   data MUST be refused as though the pattern had failed, so `any` in these
   shapes means any data.
 - A shape whose pattern requires a type that is never data (for example the
-  `function` or `symbol` type keyword) MUST be a compile error.
+  `function` type keyword) MUST be a compile error. A pattern MAY match
+  registry symbols. For `(eq)` and deep equality of data, a registry symbol and
+  a string with the same spelling (same case) MUST compare equal; different
+  case MUST NOT.
 
 ## Services are the edge
 

@@ -20,13 +20,33 @@ capitals.
   Syntax and checked application artifacts MUST remain distinct.
 - Imports MUST use `import "specifier" Name OtherName;`; exports MUST be explicit.
   Every imported name MUST be exported, and local/imported names MUST be unique.
-- The first runnable subset MUST support config, program, mode, composition,
-  and named shapes. Unsupported domain declarations MUST produce a diagnostic,
-  not an opaque accepted body or a successful no-op.
+- The first runnable subset MUST support config, `application` (replacing the
+  earlier `program` spelling for new apps), mode, composition, jobs with
+  `[Arg …]` fields, and named shapes. Unsupported domain declarations MUST
+  produce a diagnostic, not an opaque accepted body or a successful no-op.
 - Parse diagnostics MUST identify source and position. Parsing MUST consume
   the full input; recovery MUST NOT turn invalid input into a clean success.
 - Source extensions and project/lock files remain `.clsw`, `clsw.jsonc`, and
   `clsw.lock`. The executable MUST be named `cslw`.
+
+## Application and argv
+
+- An exported `application` declaration MUST list the modes the process may
+  run. It projects to a Kith scene that binds configuration and modes and picks
+  the mode.
+- Process argv after the binary MUST be sliced as follows:
+  1. The application takes the first argument and matches it against each
+     listed mode's `[Name …]` metadata. No match MUST fail before construction,
+     listing available mode names. The rest of argv is passed to that mode.
+  2. A Job mode takes the first remaining argument and matches it against each
+     listed job's `[Name …]` metadata. No match MUST fail before construction,
+     listing available job names. The rest of argv is passed to that job.
+  3. Job mode MUST use a standard-library mapper (function or component) to
+     fill the selected job's `[Arg …]` fields from the remaining argv against
+     each field's shape, under [jobs](./jobs.spec.md#arguments).
+- Mode and job selection labels come from `[Name "…"]` attributes, not from
+  declaration identifiers alone. Short CLI flags declared on `[Arg …]` MUST be
+  accepted when unambiguous for the selected job.
 
 ## Settings and selection
 
@@ -37,9 +57,10 @@ capitals.
   optional. Source values MUST be merged before matching and projection, and
   projections MUST supply the canonical config values under
   [config](./config.spec.md#parsing-input-into-config).
-- A program MUST bind one config declaration to a local name and declare a
-  mapping from a setting's value to mode references, optionally with arguments.
-  Labels such as `api` and `job` MAY differ from mode declaration names.
+- A legacy `program` MAY bind one config declaration to a local name and declare
+  a mapping from a setting's value to mode references, optionally with
+  arguments. New applications SHOULD use `application` and argv Name selection
+  above. Labels such as `api` and `job` MAY differ from mode declaration names.
 - A mapping MUST have unique labels. An unmatched selector MUST fail startup,
   naming the supported labels without executing user exception code.
 - A missing selector MAY use the config pattern's default. Multiple competing
@@ -137,16 +158,16 @@ capitals.
 - `cslw parse` MUST return a syntax AST without application construction.
 - `cslw check` MUST resolve and validate an application without starting host
   drivers or running turns.
-- `cslw compile` writes a versioned artifact only after the program has been
-  lowered to a Kith scene. The program it lowers is
-  `examples/domain/counter-runtime.clsw`. `compile` of that program MUST write
-  an artifact whose `version` is this compiler's version, and MUST NOT start
-  host drivers. A program outside that scene MUST fail with the diagnostic
-  `this program is outside the lowered counter scene` and MUST NOT write an
-  artifact or start a scene.
+- `cslw compile` writes a versioned artifact only after the application has been
+  lowered to a Kith scene. Until the hello-world Job application is runnable,
+  the compiler continues to lower `examples/domain/counter-runtime.clsw` and
+  MUST fail other programs with
+  `this program is outside the lowered counter scene`. Once hello-world lands,
+  `compile` / `run` MUST also accept `examples/hello/hello.clsw` under the
+  Application argv rules above.
 - `cslw run` builds one Kith scene for the selected mode and lets Kith dispatch
-  it. `run` of the counter program MUST dispatch that scene. `run` of a
-  program outside that scene MUST fail with the same diagnostic and MUST NOT
+  it. `run` of a supported application MUST dispatch that scene. `run` of an
+  unsupported program MUST fail with the diagnostic above and MUST NOT
   dispatch. `run` of an artifact loads the embedded scene and MUST NOT parse
   the `.clsw` source again. An artifact whose `version` is not this compiler's
   version MUST be rejected as an incompatible artifact version. An artifact

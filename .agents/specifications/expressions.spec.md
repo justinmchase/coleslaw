@@ -21,14 +21,22 @@ capitals.
 
 ## Purity
 
-Expressions compute values. Everything a program does is done by its
-declarations: aggregates emit events; managers and internal-event reactors send
-commands and enqueue messages; and managers and reactors call services.
+Expressions compute values. They MAY call functions, define funcs, and import
+funcs. Those functions MUST be pure and synchronous: no side effects and no
+asynchronous completion. Everything a program does to the world is done by
+sending messages to components (including imported services), not by evaluating
+expressions.
 
 - An expression's value MUST depend only on the names in its scope, and
   evaluating it MUST have no effect.
 - An expression MUST NOT call a service, send a command or message, or emit an
   event. Service operations are not values in any expression's scope.
+- An expression MUST NOT perform I/O or process effects, including reading or
+  writing stdin, stdout, stderr, named pipes, or other streams; network I/O;
+  filesystem I/O; IPC; or creating processes. Those effects MUST go through
+  components. Native modules written in Kith or Rust need not be pure
+  internally, but the surfaces they export into Coleslaw MUST be usable as
+  components under these rules.
 - An expression MUST NOT read the clock, generate randomness or identities, or
   read the environment. A value that varies must arrive from the program's edges
   (see the overview's [checkability](./overview.spec.md#checkability)).
@@ -93,6 +101,9 @@ it deeply, part by part, and names what failed when it does not match.
   or an expression uses `deep`.
 - `(eq x y)` MUST be strict equality, the same decision Uffda's `eq` makes:
   true when `x` and `y` are the same primitive value or the same object.
+  A registry symbol and a string MUST be `eq` when they have the same spelling,
+  including case: `@Example` MUST be `eq` `"Example"`, and MUST NOT be `eq`
+  `"example"`.
 - `(deep x y)` MUST be data equality: true when `x` and `y` are equal as
   [patterns as types](./patterns-as-types.spec.md#equality) defines.
 - Because materialized data never shares an object between two places (see
