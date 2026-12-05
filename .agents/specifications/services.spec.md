@@ -20,9 +20,11 @@ triplet, for the hello-world slice:
 - Coleslaw programs MUST import them as `import "kith:stdio" Stdout;` (and
   likewise `Stdin` / `Stderr` when needed). The `kith:` specifier names a Kith
   built-in module; check treats those names as ambient host imports.
-- `Stdout` speaks string commands `Push` and `Close`. `Push` takes UTF-8 bytes
-  (typically `(utf8_encode text)` from `kith:encoding`). It is the only way a
-  job writes the greeting line; expressions MUST NOT write stdout.
+- Jobs write text with `send to stdout @Log text;` or
+  `send to stdout @Write text;`. `@Log` writes the text plus a newline;
+  `@Write` writes the text without a newline. Text is the normal encoding;
+  Coleslaw source MUST NOT call `utf8_encode` for these sends. Expressions
+  MUST NOT write stdout.
 - A later service-triplet package (contract + component + mock) MAY wrap the
   same edge for domain-facing Stdio. Until then, Job modes MAY bind `Stdout`
   in a `services` section and jobs MAY `send to stdout …` directly.

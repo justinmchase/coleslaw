@@ -442,11 +442,14 @@ fn req_application_shell_007_separates_parse_check_and_lowering() {
     assert!(checked.status.success(), "{}", stderr(&checked));
     assert_eq!(String::from_utf8_lossy(&checked.stdout), "ok\n");
 
-    let before = fs::read_dir(&dir).unwrap().count();
     let compiled = run(&["compile", path]);
-    assert!(!compiled.status.success());
-    assert!(stderr(&compiled).contains(OUTSIDE), "{}", stderr(&compiled));
-    assert_eq!(fs::read_dir(&dir).unwrap().count(), before);
+    assert!(compiled.status.success(), "{}", stderr(&compiled));
+    let artifact = dir.join("app.clsw.ast");
+    assert!(artifact.is_file(), "compile writes a Coleslaw AST artifact");
+    let document: Json = serde_json::from_str(&fs::read_to_string(&artifact).unwrap()).unwrap();
+    assert_eq!(document["version"], env!("CARGO_PKG_VERSION"));
+    assert!(document.get("module").is_some());
+    assert!(document.get("program").is_none());
 
     let ran = run(&["run", path]);
     assert!(!ran.status.success());
@@ -461,9 +464,9 @@ fn req_application_shell_007_separates_parse_check_and_lowering() {
     let unknown = run(&["nope"]);
     assert!(!unknown.status.success());
 
-    let artifact = dir.join("app.clsw.ast");
-    fs::write(&artifact, r#"{"version":"9.9.9"}"#).unwrap();
-    let incompatible = run(&["run", artifact.to_str().unwrap()]);
+    let stale = dir.join("stale.clsw.ast");
+    fs::write(&stale, r#"{"version":"9.9.9"}"#).unwrap();
+    let incompatible = run(&["run", stale.to_str().unwrap()]);
     assert!(
         stderr(&incompatible).contains("incompatible artifact version"),
         "{}",
@@ -628,16 +631,14 @@ fn req_compiler_003_runs_the_counter_scene() {
     assert!(artifact.is_file(), "compile writes the artifact");
     let document: Json = serde_json::from_str(&fs::read_to_string(&artifact).unwrap()).unwrap();
     assert_eq!(document["version"], env!("CARGO_PKG_VERSION"));
-    let program = serde_json::to_string(&document["program"]).unwrap();
-    for kind in ["Clock", "Store", "Server", "Process"] {
-        assert!(program.contains(kind), "{kind} missing from {program}");
-    }
-    assert!(!program.contains("Timer"), "{program}");
-    assert!(!invokes_id(&document["program"]), "{program}");
-    assert!(program.contains("Now"), "{program}");
-    assert!(program.contains("Conflict"), "{program}");
-    assert!(program.contains("Again"), "{program}");
-    assert!(program.contains("\"add\""), "{program}");
+    assert!(document.get("module").is_some());
+    assert!(
+        document.get("program").is_none(),
+        "compile must not embed a Kith program"
+    );
+    let module = serde_json::to_string(&document["module"]).unwrap();
+    assert!(module.contains("program"), "{module}");
+    assert!(module.contains("Counter"), "{module}");
 
     let server = Server::start(&dir, &["run", "counter-runtime.clsw"]);
     let first = server.request(
@@ -772,15 +773,28 @@ fn req_compiler_004_runs_the_hello_scene() {
     assert!(artifact.is_file(), "compile writes the artifact");
     let document: Json = serde_json::from_str(&fs::read_to_string(&artifact).unwrap()).unwrap();
     assert_eq!(document["version"], env!("CARGO_PKG_VERSION"));
-    let program = serde_json::to_string(&document["program"]).unwrap();
-    for kind in ["Process", "Stdout"] {
-        assert!(program.contains(kind), "{kind} missing from {program}");
-    }
-    assert!(program.contains("utf8_encode"), "{program}");
+    assert!(document.get("module").is_some());
+    assert!(
+        document.get("program").is_none(),
+        "compile must not embed a Kith program"
+    );
+    let module = serde_json::to_string(&document["module"]).unwrap();
+    assert!(module.contains("HelloApplication"), "{module}");
+    assert!(module.contains("kith:stdio"), "{module}");
 
     let default = run_in(&dir, &["run", "hello.clsw", "job", "hello"]);
     assert!(default.status.success(), "{}", stderr(&default));
     assert_eq!(String::from_utf8_lossy(&default.stdout), "Hello World!\n");
+
+    let from_artifact = run_in(
+        &dir,
+        &["run", "hello.clsw.ast", "job", "hello", "--name", "Ada"],
+    );
+    assert!(from_artifact.status.success(), "{}", stderr(&from_artifact));
+    assert_eq!(
+        String::from_utf8_lossy(&from_artifact.stdout),
+        "Hello Ada!\n"
+    );
 
     let named = run_in(
         &dir,
@@ -837,19 +851,6 @@ fn req_compiler_004_runs_the_hello_scene() {
         stderr(&bad_job)
     );
     assert!(bad_job_out.contains("unknown job"), "{bad_job_out}");
-}
-
-fn invokes_id(value: &Json) -> bool {
-    if value.get("kind").and_then(Json::as_str) == Some("invocation")
-        && value.pointer("/expression/name").and_then(Json::as_str) == Some("id")
-    {
-        return true;
-    }
-    match value {
-        Json::Array(items) => items.iter().any(invokes_id),
-        Json::Object(map) => map.values().any(invokes_id),
-        _ => false,
-    }
 }
 
 struct Response {

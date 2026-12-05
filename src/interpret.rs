@@ -1,34 +1,36 @@
-//! Lower and drive `examples/hello/hello.clsw`.
+//! Interpret a checked Coleslaw AST into a Kith program.
 //!
-//! Application argv selects the mode, then the job; remaining argv fills
-//! `[Arg …]` fields. Greet writes through `kith:stdio` Stdout.
+//! `cslw compile` writes the Coleslaw AST only. `cslw run` loads that AST,
+//! calls [`interpret`], then executes the resulting Kith scene. Dispatch is by
+//! declaration shape (`application` vs legacy `program`), not by sample name.
 
-use crate::config::declarations;
+use crate::config::{declarations, expand_pattern, segments};
 use crate::error::Error;
 use crate::lower::{
-    assign, bool_lit, call, component, field, goto, handler, import, instance, p_any, p_eq, p_sym,
-    p_then, p_var, port, send_self, send_to, seq, state, str_lit, sym, Prepared,
+    self, assign, bool_lit, call, component, field, goto, handler, import, instance, p_any, p_eq,
+    p_sym, p_then, p_var, port, send_self, send_to, seq, state, str_lit, sym, Prepared, PreparedKind,
 };
 use kith_runtime::ast::{Export, Program, Scene};
 use kith_runtime::builtin;
 use serde_json::{json, Value as Json};
 
-pub const OUTSIDE_HELLO: &str = "this program is outside the lowered hello scene";
+pub const OUTSIDE: &str = "this program is outside the interpreted Coleslaw scene";
 
-pub fn is_hello(module: &Json) -> bool {
-    of_kind(module, "application")
-        .iter()
-        .any(|application| text(application, "name") == Some("HelloApplication"))
+/// Turn a checked Coleslaw module AST into a runnable Kith program.
+pub fn interpret(module: &Json) -> Result<Prepared, Error> {
+    if has_kind(module, "application") {
+        return interpret_application(module);
+    }
+    if has_kind(module, "program") {
+        return lower::prepare_program(module);
+    }
+    Err(Error::new(format!(
+        "{OUTSIDE}: the module declares neither an application nor a program"
+    )))
 }
 
-pub fn prepare(module: &Json) -> Result<Prepared, Error> {
-    let model = model(module)?;
-    Ok(Prepared {
-        program: program(&model)?,
-        http_port: String::new(),
-        body: Vec::new(),
-        kind: crate::lower::PreparedKind::Hello,
-    })
+fn has_kind(module: &Json, expected: &str) -> bool {
+    declarations(module).any(|declaration| kind(declaration) == Some(expected))
 }
 
 struct ArgField {
@@ -36,18 +38,32 @@ struct ArgField {
     flags: Vec<String>,
     optional: bool,
     default: Json,
+    pattern: Json,
 }
 
-struct Model {
+struct ApplicationModel {
     application: String,
-    mode_name: String,
     mode_label: String,
-    job_name: String,
     job_label: String,
+    start_state: String,
+    /// String template from `@Log` / `@Write` (Uffda string-pattern AST).
+    format_template: Json,
+    /// `@Log` appends a newline; `@Write` does not.
+    append_newline: bool,
     args: Vec<ArgField>,
 }
 
-fn model(module: &Json) -> Result<Model, Error> {
+fn interpret_application(module: &Json) -> Result<Prepared, Error> {
+    let model = application_model(module)?;
+    Ok(Prepared {
+        program: application_program(&model)?,
+        http_port: String::new(),
+        body: Vec::new(),
+        kind: PreparedKind::Application,
+    })
+}
+
+fn application_model(module: &Json) -> Result<ApplicationModel, Error> {
     let applications = of_kind(module, "application");
     let [application] = applications.as_slice() else {
         return Err(outside(
@@ -113,28 +129,65 @@ fn model(module: &Json) -> Result<Model, Error> {
             flags,
             optional,
             default: field.get("init").cloned().unwrap_or(Json::Null),
+            pattern: field.get("pattern").cloned().unwrap_or(json!({"kind": "any"})),
         });
     }
     let states = array(job, "states");
-    let [state] = states else {
-        return Err(outside("the job does not declare exactly one state"));
+    let Some(start) = states
+        .iter()
+        .find(|state| state.get("start").and_then(Json::as_bool) == Some(true))
+    else {
+        return Err(outside("the job has no start state"));
     };
-    if text(state, "name") != Some("Greet")
-        || state.get("start").and_then(Json::as_bool) != Some(true)
-    {
-        return Err(outside("the job start state is not Greet"));
-    }
-    Ok(Model {
+    let Some(start_state) = text(start, "name").map(str::to_string) else {
+        return Err(outside("the start state has no name"));
+    };
+    let (format_template, append_newline) = greet_format(start)?;
+    Ok(ApplicationModel {
         application: application_name,
-        mode_name: text(mode, "name").unwrap_or("JobMode").to_string(),
         mode_label,
-        job_name: job_decl_name.to_string(),
         job_label,
+        start_state,
+        format_template,
+        append_newline,
         args,
     })
 }
 
-fn program(model: &Model) -> Result<Program, Error> {
+fn greet_format(state: &Json) -> Result<(Json, bool), Error> {
+    let body = array(state, "body");
+    let [step] = body else {
+        return Err(outside("the start state must send exactly one message"));
+    };
+    if kind(step) != Some("sendTo") || text(step, "port") != Some("stdout") {
+        return Err(outside("the start state must send to stdout"));
+    }
+    let message = array(step, "message");
+    let Some(command) = message.first() else {
+        return Err(outside("the stdout send has no message"));
+    };
+    let append_newline = if is_symbol(command, "Log") {
+        true
+    } else if is_symbol(command, "Write") {
+        false
+    } else {
+        return Err(outside("the stdout send must @Log or @Write"));
+    };
+    let Some(template) = message.get(1) else {
+        return Err(outside("the stdout send has no text"));
+    };
+    if kind(template) != Some("string") && string_literal(template).is_none() {
+        return Err(outside("the stdout send text must be a string"));
+    }
+    Ok((template.clone(), append_newline))
+}
+
+fn is_symbol(value: &Json, name: &str) -> bool {
+    (kind(value) == Some("symbol") && text(value, "name") == Some(name))
+        || value.as_str() == Some(name)
+}
+
+fn application_program(model: &ApplicationModel) -> Result<Program, Error> {
     let mut program = Program {
         kind: "program".into(),
         imports: vec![
@@ -156,7 +209,7 @@ fn program(model: &Model) -> Result<Program, Error> {
             attributes: Vec::new(),
             metadata: Default::default(),
             root: instance(
-                "HelloApplication",
+                &model.application,
                 None,
                 vec![
                     instance("Process", Some("proc"), vec![]),
@@ -172,14 +225,13 @@ fn program(model: &Model) -> Result<Program, Error> {
         builtin::bind(&mut program, &import.module_url, &import.names)
             .map_err(|error| Error::new(error.to_string()))?;
     }
-    let _ = model;
     Ok(program)
 }
 
-fn application_component(model: &Model) -> kith_runtime::ast::Component {
-    let _ = model;
+fn application_component(model: &ApplicationModel) -> kith_runtime::ast::Component {
+    let start = model.start_state.as_str();
     component(
-        "HelloApplication",
+        &model.application,
         vec![
             field("argv", None),
             field("greeting", None),
@@ -217,10 +269,9 @@ fn application_component(model: &Model) -> kith_runtime::ast::Component {
                     handler(&["self"], p_eq(json!("Select")), vec![]),
                     handler(
                         &["down"],
-                        p_then(vec![p_eq(json!("Greet")), p_var("greeting", "string")]),
+                        p_then(vec![p_eq(json!(start)), p_var("greeting", "string")]),
                         vec![
                             assign("greeting", json!({"kind": "reference", "name": "greeting"})),
-                            // Stdout speaks string commands, not registry symbols.
                             send_to(
                                 "stdout",
                                 seq(vec![
@@ -238,11 +289,11 @@ fn application_component(model: &Model) -> kith_runtime::ast::Component {
                         &["down"],
                         p_then(vec![p_eq(json!("Invalid")), p_var("message", "string")]),
                         vec![
-                            crate::lower::expr(call(
+                            lower::expr(call(
                                 "print",
                                 vec![json!({"kind": "reference", "name": "message"})],
                             )),
-                            send_to("proc", seq(vec![sym("Exit"), crate::lower::num(2.0)])),
+                            send_to("proc", seq(vec![sym("Exit"), lower::num(2.0)])),
                             goto("Stopped"),
                         ],
                     ),
@@ -256,7 +307,7 @@ fn application_component(model: &Model) -> kith_runtime::ast::Component {
                         &["up"],
                         p_eq(json!("Pushed")),
                         vec![
-                            send_to("proc", seq(vec![sym("Exit"), crate::lower::num(0.0)])),
+                            send_to("proc", seq(vec![sym("Exit"), lower::num(0.0)])),
                             goto("Stopped"),
                         ],
                     ),
@@ -264,11 +315,8 @@ fn application_component(model: &Model) -> kith_runtime::ast::Component {
                         &["up"],
                         p_then(vec![p_eq(json!("Error")), p_var("reason", "any")]),
                         vec![
-                            crate::lower::expr(call(
-                                "print",
-                                vec![str_lit("stdout push failed\n")],
-                            )),
-                            send_to("proc", seq(vec![sym("Exit"), crate::lower::num(1.0)])),
+                            lower::expr(call("print", vec![str_lit("stdout push failed\n")])),
+                            send_to("proc", seq(vec![sym("Exit"), lower::num(1.0)])),
                             goto("Stopped"),
                         ],
                     ),
@@ -279,9 +327,9 @@ fn application_component(model: &Model) -> kith_runtime::ast::Component {
     )
 }
 
-/// Resolve mode → job → Arg fields from argv and build the greeting line.
+/// Resolve Application argv (mode → job → Args) and build the start-state line.
 pub fn select_message(module: &Json, argv: &[String]) -> Result<Json, Error> {
-    let model = model(module)?;
+    let model = application_model(module)?;
     let mut rest = argv;
     let mode = rest.first().map(String::as_str).unwrap_or("");
     if mode.is_empty() {
@@ -314,18 +362,28 @@ pub fn select_message(module: &Json, argv: &[String]) -> Result<Json, Error> {
         ]));
     }
     rest = &rest[1..];
-    let values = match bind_args(&model.args, rest) {
+    let values = match bind_args(module, &model.args, rest) {
         Ok(values) => values,
         Err(message) => return Ok(json!(["Invalid", message])),
     };
-    let name = string_value(values.get("name")).unwrap_or_else(|| "World".into());
-    let mark = mark_for(values.get("punctuation").unwrap_or(&Json::Null));
-    let greeting = format!("Hello {name}{mark}\n");
-    let _ = (&model.application, &model.mode_name, &model.job_name);
-    Ok(json!(["Greet", greeting]))
+    let mut bindings = serde_json::Map::new();
+    for field in &model.args {
+        if let Some(value) = values.get(&field.name) {
+            bindings.insert(field.name.clone(), value.clone());
+        }
+    }
+    if let Some(punctuation) = bindings.get("punctuation") {
+        bindings.insert("mark".into(), Json::String(mark_for(punctuation).into()));
+    }
+    let greeting = apply_format(
+        &model.format_template,
+        &Json::Object(bindings),
+        model.append_newline,
+    );
+    Ok(json!([model.start_state, greeting]))
 }
 
-fn bind_args(fields: &[ArgField], argv: &[String]) -> Result<Json, String> {
+fn bind_args(module: &Json, fields: &[ArgField], argv: &[String]) -> Result<Json, String> {
     let mut values = serde_json::Map::new();
     for field in fields {
         values.insert(field.name.clone(), field.default.clone());
@@ -358,29 +416,79 @@ fn bind_args(fields: &[ArgField], argv: &[String]) -> Result<Json, String> {
             return Err(format!("flag {flag} requires a value"));
         };
         index += 1;
-        let value = match field.name.as_str() {
-            "punctuation" => match_punctuation(raw)?,
-            _ => Json::String(raw.clone()),
-        };
+        let value = match_arg_pattern(module, &field.pattern, raw)?;
         values.insert(field.name.clone(), value);
         let _ = field.optional;
     }
     Ok(Json::Object(values))
 }
 
-fn match_punctuation(raw: &str) -> Result<Json, String> {
-    let lower = raw.to_ascii_lowercase();
-    let name = match lower.as_str() {
-        "exclamation" => "Exclamation",
-        "question" => "Question",
-        "exclamationquestion" => "ExclamationQuestion",
-        _ => {
-            return Err(format!(
-                "punctuation {raw:?} does not match Punctuation (Exclamation|Question|ExclamationQuestion)"
-            ))
+fn match_arg_pattern(module: &Json, pattern: &Json, raw: &str) -> Result<Json, String> {
+    let expanded = expand_pattern(pattern, module).map_err(|error| error.to_string())?;
+    match_expanded(&expanded, raw)
+}
+
+fn match_expanded(pattern: &Json, raw: &str) -> Result<Json, String> {
+    match kind(pattern) {
+        Some("or") => {
+            let mut last = format!("{raw:?} does not match");
+            for arm in array(pattern, "patterns") {
+                match match_expanded(arm, raw) {
+                    Ok(value) => return Ok(value),
+                    Err(error) => last = error,
+                }
+            }
+            Err(last)
         }
-    };
-    Ok(json!({"kind": "symbol", "name": name}))
+        Some("projection") => {
+            let matched = match_expanded(pattern.get("pattern").unwrap_or(&Json::Null), raw)?;
+            let _ = matched;
+            Ok(pattern
+                .get("expression")
+                .cloned()
+                .unwrap_or(Json::Null))
+        }
+        Some("insensitive") => {
+            let inner = pattern.get("pattern").unwrap_or(&Json::Null);
+            let expected = spelling(inner).ok_or_else(|| {
+                "Insensitive<> applies only when the nested pattern has a spelling".to_string()
+            })?;
+            if raw.eq_ignore_ascii_case(&expected) {
+                Ok(inner.clone())
+            } else {
+                Err(format!("{raw:?} does not match Insensitive<{expected}>"))
+            }
+        }
+        Some("brand") => {
+            let expected = text(pattern, "symbol").unwrap_or("");
+            if raw == expected {
+                Ok(pattern.clone())
+            } else {
+                Err(format!("{raw:?} does not match @{expected}"))
+            }
+        }
+        Some("type") if text(pattern, "type") == Some("string") => Ok(Json::String(raw.into())),
+        Some("any") => Ok(Json::String(raw.into())),
+        Some("resolve") => Err(format!(
+            "unknown named shape {}",
+            text(pattern, "name").unwrap_or("<shape>")
+        )),
+        _ => Err(format!("{raw:?} does not match the argument shape")),
+    }
+}
+
+fn spelling(pattern: &Json) -> Option<String> {
+    match kind(pattern)? {
+        "brand" => text(pattern, "symbol").map(str::to_string),
+        "equal" => pattern
+            .pointer("/value/value")
+            .and_then(Json::as_str)
+            .map(str::to_string)
+            .or_else(|| string_literal(pattern.get("value")?)),
+        "symbol" => text(pattern, "name").map(str::to_string),
+        "string" => string_literal(pattern),
+        _ => None,
+    }
 }
 
 fn mark_for(value: &Json) -> &'static str {
@@ -390,27 +498,66 @@ fn mark_for(value: &Json) -> &'static str {
         .or_else(|| value.as_str())
         .unwrap_or("Exclamation");
     match name {
-        "Question" | "question" => "?",
-        "ExclamationQuestion" | "exclamationquestion" => "!?",
+        "Question" => "?",
+        "ExclamationQuestion" => "!?",
         _ => "!",
     }
 }
 
-fn string_value(value: Option<&Json>) -> Option<String> {
-    let value = value?;
+fn apply_format(template: &Json, values: &Json, append_newline: bool) -> String {
+    let mut out = String::new();
+    if let Some(parts) = template.get("values").and_then(Json::as_array) {
+        for part in parts {
+            if let Some(text) = part.as_str() {
+                out.push_str(text);
+            } else if kind(part) == Some("reference") {
+                let name = text(part, "name").unwrap_or("");
+                out.push_str(&binding_text(values.get(name)));
+            }
+        }
+    } else if let Some(text) = string_literal(template) {
+        out = text;
+    }
+    if append_newline && !out.ends_with('\n') {
+        out.push('\n');
+    }
+    out
+}
+
+fn binding_text(value: Option<&Json>) -> String {
+    match value {
+        Some(Json::String(text)) => text.clone(),
+        Some(value) if kind(value) == Some("symbol") => {
+            text(value, "name").unwrap_or("").to_string()
+        }
+        Some(value) if kind(value) == Some("string") => string_literal(value).unwrap_or_default(),
+        Some(value) => value.as_str().unwrap_or("").to_string(),
+        None => String::new(),
+    }
+}
+
+fn string_literal(value: &Json) -> Option<String> {
     if let Some(text) = value.as_str() {
         return Some(text.to_string());
     }
     value
         .get("values")
         .and_then(Json::as_array)
-        .and_then(|values| values.first())
-        .and_then(Json::as_str)
-        .map(str::to_string)
+        .map(|values| {
+            values
+                .iter()
+                .filter_map(|part| {
+                    part.as_str()
+                        .map(str::to_string)
+                        .or_else(|| part.get("value").and_then(Json::as_f64).map(|n| n.to_string()))
+                })
+                .collect::<String>()
+        })
+        .filter(|text| !text.is_empty())
 }
 
 fn outside(reason: &str) -> Error {
-    Error::new(format!("{OUTSIDE_HELLO}: {reason}"))
+    Error::new(format!("{OUTSIDE}: {reason}"))
 }
 
 fn of_kind<'a>(module: &'a Json, expected: &str) -> Vec<&'a Json> {
@@ -451,17 +598,6 @@ fn name_attr(declaration: &Json) -> Option<String> {
                 })
                 .map(str::to_string)
         })
-}
-
-fn segments(value: &Json) -> Vec<String> {
-    value
-        .get("segments")
-        .and_then(Json::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Json::as_str)
-        .map(str::to_string)
-        .collect()
 }
 
 fn array<'a>(value: &'a Json, key: &str) -> &'a [Json] {

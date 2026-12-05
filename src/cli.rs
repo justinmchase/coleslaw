@@ -1,10 +1,8 @@
 use crate::check::{check_file, checked_module};
 use crate::error::Error;
 use crate::execute;
-use crate::lower::prepare;
+use crate::interpret;
 use crate::parse::parse_file;
-use kith_runtime::ast::Program;
-use kith_runtime::interpreter::World;
 use serde_json::{json, Value as Json};
 use std::path::{Path, PathBuf};
 
@@ -94,14 +92,12 @@ pub fn run(command: Command) -> Result<RunResult, Error> {
     }
 }
 
+/// Compile writes a versioned Coleslaw AST artifact. It does not lower to Kith.
 fn compile_source(path: &Path) -> Result<RunResult, Error> {
     let module = checked_module(path)?;
-    let prepared = prepare(&module)?;
-    World::check(&prepared.program).map_err(|error| Error::new(error.to_string()))?;
     let artifact = artifact_path(path);
     let document = json!({
         "version": env!("CARGO_PKG_VERSION"),
-        "program": prepared.program,
         "module": module,
         "dependencies": []
     });
@@ -121,8 +117,10 @@ fn run_source(
     environment: Vec<(String, String)>,
 ) -> Result<RunResult, Error> {
     let module = checked_module(path)?;
-    let prepared = prepare(&module)?;
-    let execution = execute::execute(prepared.program, &module, arguments, environment)?;
+    let prepared = interpret::interpret(&module)?;
+    kith_runtime::interpreter::World::check(&prepared.program)
+        .map_err(|error| Error::new(error.to_string()))?;
+    let execution = execute::execute(prepared, &module, arguments, environment)?;
     Ok(RunResult {
         text: execution.text,
         code: execution.code,
@@ -135,14 +133,14 @@ fn run_artifact(
     environment: Vec<(String, String)>,
 ) -> Result<RunResult, Error> {
     let value = read_artifact(path)?;
-    let program =
-        serde_json::from_value::<Program>(value.get("program").cloned().unwrap_or(Json::Null))
-            .map_err(|error| Error::new(format!("artifact is missing a program: {error}")))?;
     let module = value.get("module").cloned().unwrap_or(Json::Null);
     if !module.is_object() {
         return Err(Error::new("artifact is missing a module"));
     }
-    let execution = execute::execute(program, &module, arguments, environment)?;
+    let prepared = interpret::interpret(&module)?;
+    kith_runtime::interpreter::World::check(&prepared.program)
+        .map_err(|error| Error::new(error.to_string()))?;
+    let execution = execute::execute(prepared, &module, arguments, environment)?;
     Ok(RunResult {
         text: execution.text,
         code: execution.code,

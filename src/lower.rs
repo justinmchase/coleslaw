@@ -1,5 +1,6 @@
-//! Lower `examples/domain/counter-runtime.clsw` to one Kith scene.
+//! Interpret a legacy `program` Coleslaw AST (the counter scene) into Kith.
 //!
+//! Called from [`crate::interpret`] when the module declares a `program`.
 //! The scene asks Process for argv and env, Clock for one instant per save
 //! attempt, Store for the current document, and Server for the one route.
 //! It does not construct Timer and it does not call `(id)`.
@@ -13,12 +14,12 @@ use kith_runtime::ast::{
 use kith_runtime::builtin;
 use serde_json::{json, Value as Json};
 
-pub const OUTSIDE: &str = "this program is outside the lowered counter scene";
+pub const OUTSIDE: &str = "this program is outside the interpreted Coleslaw scene";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PreparedKind {
     Counter,
-    Hello,
+    Application,
 }
 
 pub struct Prepared {
@@ -61,10 +62,8 @@ struct Model {
     body: Vec<BodyField>,
 }
 
-pub fn prepare(module: &Json) -> Result<Prepared, Error> {
-    if crate::hello::is_hello(module) {
-        return crate::hello::prepare(module);
-    }
+/// Interpret a legacy `program` declaration into the counter Kith scene.
+pub fn prepare_program(module: &Json) -> Result<Prepared, Error> {
     let model = model(module)?;
     let http_port = model.http_port.clone();
     let body = model

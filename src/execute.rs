@@ -1,15 +1,13 @@
-//! Dispatch a lowered Coleslaw scene (counter or hello).
+//! Execute an interpreted Kith program.
 //!
-//! Config / argv selection is resolved from the argv Process already returned.
-//! JSON request bodies for the counter scene are parsed here because `(json)`
-//! serializes and neither Kith nor Uffda parses JSON. The scene still decides
-//! the response.
+//! Argv / config selection is resolved from the Process replies. JSON request
+//! bodies for the counter scene are parsed here because `(json)` serializes and
+//! neither Kith nor Uffda parses JSON. The scene still decides the response.
 
 use crate::config::{resolve_config, Input};
 use crate::error::Error;
-use crate::hello;
-use crate::lower::{prepare, BodyField, Prepared, PreparedKind};
-use kith_runtime::ast::Program;
+use crate::interpret;
+use crate::lower::{BodyField, Prepared, PreparedKind};
 use kith_runtime::doc;
 use kith_runtime::interpreter::World;
 use serde_json::{json, Value as Json};
@@ -21,22 +19,21 @@ pub struct Execution {
 }
 
 pub fn execute(
-    program: Program,
+    prepared: Prepared,
     module: &Json,
     arguments: Vec<String>,
     environment: Vec<(String, String)>,
 ) -> Result<Execution, Error> {
-    let prepared = prepare(module)?;
-    let mut world = World::live(program).map_err(|error| Error::new(error.to_string()))?;
+    let mut world =
+        World::live(prepared.program.clone()).map_err(|error| Error::new(error.to_string()))?;
     let pairs = environment
         .iter()
         .map(|(key, value)| (key.as_str(), value.as_str()))
         .collect::<Vec<_>>();
     world.replace_process(arguments, &pairs);
     let code = finish(&mut world, module, &prepared)?;
-    // Hello writes the greeting through kith:stdio Stdout (real process stdout).
-    // Do not also dump the result document onto stdout.
-    if prepared.kind == PreparedKind::Hello {
+    // Application jobs write through kith:stdio Stdout (real process stdout).
+    if prepared.kind == PreparedKind::Application {
         return Ok(Execution {
             text: String::new(),
             code,
@@ -92,7 +89,7 @@ fn finish(world: &mut World, module: &Json, prepared: &Prepared) -> Result<u8, E
 
 fn feed(world: &mut World, module: &Json, prepared: &Prepared) -> Result<bool, Error> {
     let root = world.root_id();
-    if prepared.kind == PreparedKind::Hello && world.state(root) == Some("Select") {
+    if prepared.kind == PreparedKind::Application && world.state(root) == Some("Select") {
         let argv = world
             .field(root, "argv")
             .and_then(Json::as_array)
@@ -104,7 +101,7 @@ fn feed(world: &mut World, module: &Json, prepared: &Prepared) -> Result<bool, E
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
-        let message = hello::select_message(module, &argv)?;
+        let message = interpret::select_message(module, &argv)?;
         world
             .send(root, message)
             .map_err(|error| Error::new(error.to_string()))?;

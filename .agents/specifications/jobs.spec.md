@@ -189,17 +189,18 @@ job ends. It is never stored.
   - or send a message to an imported service or host component (for example
     `kith:stdio` Stdout);
   - or none, to choose the next state from the variables alone.
-- The hello-world `Greet` start state MUST send Stdout a `Push` of the UTF-8
-  bytes of `Hello {name}{mark}\n`, where `mark` is `!` for `@Exclamation`, `?`
-  for `@Question`, and `!?` for `@ExclamationQuestion`, then the job completes.
-  The send is written:
+- The hello-world `Greet` start state MUST send Stdout:
 
   ```text
-  send to stdout @Push (utf8_encode (format "Hello {0}{1}\n" name mark));
+  send to stdout @Log "Hello {name}{mark}";
   ```
 
-  `mark` is derived from the `punctuation` argument by that mapping. The
-  expression that builds the line is pure; only the send performs I/O.
+  where `mark` is `!` for `@Exclamation`, `?` for `@Question`, and `!?` for
+  `@ExclamationQuestion`. `@Log` writes the text plus a newline; `@Write`
+  writes the text without a newline. The string uses Uffda string-pattern
+  interpolation (`{name}`, `{mark}`), not `format` with `{0}`. Text is the
+  normal encoding: the Coleslaw source MUST NOT call `utf8_encode`. The
+  expression that builds the text is pure; only the send performs I/O.
 - A step's arguments MUST be computed by expressions from the job's arguments
   and the variables.
 - A step's result is the operation's result: completed with its value, refused,

@@ -31,7 +31,7 @@ job Hello {
   field punctuation: Punctuation = @Exclamation;
 
   start state Greet {
-    send to stdout @Push (utf8_encode (format "Hello {0}{1}\n" name mark));
+    send to stdout @Log "Hello {name}{mark}";
   }
 }
 
