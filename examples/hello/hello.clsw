@@ -10,8 +10,11 @@
 #   cslw run examples/hello/hello.clsw job hello --name Justin
 #   cslw run examples/hello/hello.clsw job hello -n Justin -p Question
 #
-# Side effects (stdout) go through an imported Stdio component, not expressions.
-# Expressions stay pure. Stdio is host/native; this app only imports and uses it.
+# Side effects (stdout) go through kith:stdio Stdout, not expressions.
+# Expressions stay pure. mark is @Exclamation->"!" @Question->"?"
+# @ExclamationQuestion->"!?".
+
+import "kith:stdio" Stdout;
 
 shape Punctuation =
   | Insensitive<@Exclamation> -> @Exclamation
@@ -28,13 +31,15 @@ job Hello {
   field punctuation: Punctuation = @Exclamation;
 
   start state Greet {
-    # Use Stdio to write "Hello {name}{mark}" then exit.
-    # @Exclamation -> "!"  @Question -> "?"  @ExclamationQuestion -> "!?"
+    send to stdout @Push (utf8_encode (format "Hello {0}{1}\n" name mark));
   }
 }
 
 [Name "job"]
 export mode JobMode: Job {
+  services {
+    Stdout stdout;
+  }
   jobs {
     Hello hello;
   }

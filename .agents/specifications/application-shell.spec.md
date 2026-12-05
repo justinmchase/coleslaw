@@ -159,12 +159,13 @@ capitals.
 - `cslw check` MUST resolve and validate an application without starting host
   drivers or running turns.
 - `cslw compile` writes a versioned artifact only after the application has been
-  lowered to a Kith scene. Until the hello-world Job application is runnable,
-  the compiler continues to lower `examples/domain/counter-runtime.clsw` and
-  MUST fail other programs with
-  `this program is outside the lowered counter scene`. Once hello-world lands,
-  `compile` / `run` MUST also accept `examples/hello/hello.clsw` under the
-  Application argv rules above.
+  lowered to a Kith scene. The compiler MUST lower
+  `examples/domain/counter-runtime.clsw` and `examples/hello/hello.clsw`.
+  `compile` / `run` of hello MUST apply the Application argv rules above and
+  write the greeting through `kith:stdio` Stdout. Other programs MUST fail with
+  `this program is outside the lowered counter scene` or
+  `this program is outside the lowered hello scene`, as appropriate, and MUST
+  NOT dispatch.
 - `cslw run` builds one Kith scene for the selected mode and lets Kith dispatch
   it. `run` of a supported application MUST dispatch that scene. `run` of an
   unsupported program MUST fail with the diagnostic above and MUST NOT

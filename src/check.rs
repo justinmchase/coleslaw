@@ -46,6 +46,11 @@ fn load_module(path: &Path, visiting: &mut Vec<PathBuf>) -> Result<Json, Error> 
                 format!("Host adapters must not be TypeScript modules ({specifier})"),
             )));
         }
+        if specifier.starts_with("kith:") {
+            // Host / Kith built-in modules (for example kith:stdio). Names are
+            // ambient for check; the lowered scene binds them through Kith.
+            continue;
+        }
         if specifier.contains(':') && !specifier.starts_with('.') {
             return Err(Error::new(located(
                 import,

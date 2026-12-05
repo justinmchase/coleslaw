@@ -143,6 +143,26 @@ objects hold it.
 - Value objects are immutable, as all data is: nothing in a program can change a
   value in place. A different value is a new value.
 
+## Insensitive patterns
+
+CLI flags and other case-folded text arrive as strings. Coleslaw shapes MAY
+match them without regard to letter case before projecting a canonical value.
+
+- `Insensitive<P>` is a **Coleslaw** pattern form, not an Uffda built-in. The
+  grammar accepts it in shape bodies. Its AST is
+  `{ kind: "insensitive", pattern: P }`.
+- Matching `Insensitive<P>` MUST succeed when the arriving value is a string
+  whose spelling equals the spelling P expects, ignoring ASCII letter case, and
+  MUST then continue as if P had matched the canonical spelling. Different
+  letters MUST still fail.
+- `P` in the hello-world Punctuation shape is a brand/symbol pattern such as
+  `@Exclamation`. The projection `Insensitive<@Exclamation> -> @Exclamation`
+  therefore turns flag text `exclamation` / `Exclamation` into the registry
+  symbol `@Exclamation`.
+- Until Uffda ships an equivalent helper, Coleslaw's Job-mode argv mapper MUST
+  implement `Insensitive<>` when filling `[Arg …]` fields. Named Coleslaw
+  shapes MAY nest `Insensitive<>` inside ordinary `|` / `->` pattern forms.
+
 ## Open questions
 
 - **Spelling closed objects.** Whether an object pattern in Coleslaw is closed
@@ -154,3 +174,5 @@ objects hold it.
   before a program runs.
 - **Parameterized shapes.** Whether a shape may take shapes as parameters (for
   example a non-empty list of some shape), as Uffda rules may take parameters.
+- **Insensitive beyond ASCII.** Whether `Insensitive<>` folds only ASCII
+  letters or full Unicode case mappings.

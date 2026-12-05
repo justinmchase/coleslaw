@@ -12,6 +12,21 @@ The key words MUST, MUST NOT, SHOULD, SHOULD NOT, and MAY are to be interpreted
 as described in RFC 2119 and RFC 8174 when, and only when, they appear in all
 capitals.
 
+## Stdio packaging
+
+Process standard streams are a Kith host edge, not a Coleslaw-authored service
+triplet, for the hello-world slice:
+
+- Coleslaw programs MUST import them as `import "kith:stdio" Stdout;` (and
+  likewise `Stdin` / `Stderr` when needed). The `kith:` specifier names a Kith
+  built-in module; check treats those names as ambient host imports.
+- `Stdout` speaks string commands `Push` and `Close`. `Push` takes UTF-8 bytes
+  (typically `(utf8_encode text)` from `kith:encoding`). It is the only way a
+  job writes the greeting line; expressions MUST NOT write stdout.
+- A later service-triplet package (contract + component + mock) MAY wrap the
+  same edge for domain-facing Stdio. Until then, Job modes MAY bind `Stdout`
+  in a `services` section and jobs MAY `send to stdout …` directly.
+
 ## Declaring a service
 
 - A service declaration MUST name the service and declare its operations.

@@ -754,6 +754,91 @@ fn req_compiler_003_runs_the_counter_scene() {
     assert!(!rejected_out.contains("Server running"), "{rejected_out}");
 }
 
+#[test]
+// req:compiler-004
+fn req_compiler_004_runs_the_hello_scene() {
+    let source = include_str!("../examples/hello/hello.clsw");
+    let dir = temp("hello-scene");
+    let path = dir.join("hello.clsw");
+    fs::write(&path, source).unwrap();
+
+    let checked = run_in(&dir, &["check", "hello.clsw"]);
+    assert!(checked.status.success(), "{}", stderr(&checked));
+    assert_eq!(String::from_utf8_lossy(&checked.stdout), "ok\n");
+
+    let compiled = run_in(&dir, &["compile", "hello.clsw"]);
+    assert!(compiled.status.success(), "{}", stderr(&compiled));
+    let artifact = dir.join("hello.clsw.ast");
+    assert!(artifact.is_file(), "compile writes the artifact");
+    let document: Json = serde_json::from_str(&fs::read_to_string(&artifact).unwrap()).unwrap();
+    assert_eq!(document["version"], env!("CARGO_PKG_VERSION"));
+    let program = serde_json::to_string(&document["program"]).unwrap();
+    for kind in ["Process", "Stdout"] {
+        assert!(program.contains(kind), "{kind} missing from {program}");
+    }
+    assert!(program.contains("utf8_encode"), "{program}");
+
+    let default = run_in(&dir, &["run", "hello.clsw", "job", "hello"]);
+    assert!(default.status.success(), "{}", stderr(&default));
+    assert_eq!(String::from_utf8_lossy(&default.stdout), "Hello World!\n");
+
+    let named = run_in(
+        &dir,
+        &["run", "hello.clsw", "job", "hello", "--name", "Justin"],
+    );
+    assert!(named.status.success(), "{}", stderr(&named));
+    assert_eq!(String::from_utf8_lossy(&named.stdout), "Hello Justin!\n");
+
+    let short = run_in(
+        &dir,
+        &[
+            "run",
+            "hello.clsw",
+            "job",
+            "hello",
+            "-n",
+            "Justin",
+            "-p",
+            "Question",
+        ],
+    );
+    assert!(short.status.success(), "{}", stderr(&short));
+    assert_eq!(String::from_utf8_lossy(&short.stdout), "Hello Justin?\n");
+
+    let both = run_in(
+        &dir,
+        &[
+            "run",
+            "hello.clsw",
+            "job",
+            "hello",
+            "-p",
+            "exclamationquestion",
+        ],
+    );
+    assert!(both.status.success(), "{}", stderr(&both));
+    assert_eq!(String::from_utf8_lossy(&both.stdout), "Hello World!?\n");
+
+    let bad_mode = run_in(&dir, &["run", "hello.clsw", "web", "hello"]);
+    assert!(!bad_mode.status.success(), "{}", stderr(&bad_mode));
+    let bad_out = format!(
+        "{}{}",
+        String::from_utf8_lossy(&bad_mode.stdout),
+        stderr(&bad_mode)
+    );
+    assert!(bad_out.contains("unknown mode"), "{bad_out}");
+    assert!(!bad_out.contains("Hello "), "{bad_out}");
+
+    let bad_job = run_in(&dir, &["run", "hello.clsw", "job", "nope"]);
+    assert!(!bad_job.status.success(), "{}", stderr(&bad_job));
+    let bad_job_out = format!(
+        "{}{}",
+        String::from_utf8_lossy(&bad_job.stdout),
+        stderr(&bad_job)
+    );
+    assert!(bad_job_out.contains("unknown job"), "{bad_job_out}");
+}
+
 fn invokes_id(value: &Json) -> bool {
     if value.get("kind").and_then(Json::as_str) == Some("invocation")
         && value.pointer("/expression/name").and_then(Json::as_str) == Some("id")
