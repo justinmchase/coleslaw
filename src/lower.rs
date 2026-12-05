@@ -310,6 +310,8 @@ fn program(model: &Model) -> Result<Program, Error> {
             kind: "export".into(),
             name: "Main".into(),
         }],
+        decorators: Vec::new(),
+        contracts: Vec::new(),
         components: vec![
             application(model),
             controller(model),
@@ -319,6 +321,9 @@ fn program(model: &Model) -> Result<Program, Error> {
         scenes: vec![Scene {
             kind: "scene".into(),
             name: "Main".into(),
+            parameters: Vec::new(),
+            attributes: Vec::new(),
+            metadata: Default::default(),
             root: instance(
                 "Application",
                 None,
@@ -1493,9 +1498,12 @@ fn component(name: &str, fields: Vec<Field>, ports: Vec<Port>, states: Vec<State
     Component {
         kind: "component".into(),
         name: name.into(),
+        fulfills: Vec::new(),
         fields,
         ports,
         states,
+        attributes: Vec::new(),
+        metadata: Default::default(),
     }
 }
 
@@ -1545,9 +1553,11 @@ fn instance(component: &str, key: Option<&str>, children: Vec<Instance>) -> Inst
     Instance {
         kind: "instance".into(),
         component: component.into(),
+        name: None,
         key: key.map(str::to_string),
         args: Vec::<ConstructArg>::new(),
         children,
+        binding: None,
     }
 }
 
