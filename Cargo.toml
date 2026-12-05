@@ -15,7 +15,7 @@ name = "cslw"
 path = "src/main.rs"
 
 [dependencies]
-kith-runtime = { git = "https://github.com/justinmchase/kith", rev = "bd0d033da046eb3f6b743b80a5ac356800efbec9" }
+kith-runtime = { git = "https://github.com/justinmchase/kith", tag = "0.1.1" }
 serde_json = { version = "1", features = ["preserve_order"] }
 uffda-runtime = { git = "https://github.com/justinmchase/uffda", rev = "bdd9526d9d5de96ecf8125180dfe56fcb4433f9f", default-features = false }
 url = "2"
