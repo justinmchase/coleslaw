@@ -590,8 +590,8 @@ dependencies = [
 
 [[package]]
 name = "kith-runtime"
-version = "0.1.1"
-source = "git+https://github.com/justinmchase/kith?tag=0.1.1#d3d052464bd4368e587771fafe2cdba48c862195"
+version = "0.1.2"
+source = "git+https://github.com/justinmchase/kith?tag=0.1.2#87a59061b98a4d021e172dd1d9cbe4de82aa90c5"
 dependencies = [
  "serde",
  "serde_json",
