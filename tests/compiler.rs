@@ -912,7 +912,7 @@ fn req_compiler_005_embeds_resolved_grammar_closure() {
         2,
         "{manifest}"
     );
-    assert!(manifest.contains("tag = \"0.1.2\""));
+    assert!(manifest.contains("tag = \"0.1.3\""));
     assert!(
         !manifest.contains("embed-languages"),
         "Uffda's product grammar feature must stay off"
