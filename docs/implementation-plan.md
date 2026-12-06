@@ -11,8 +11,10 @@ stages below. Specifications are authoritative.
 
 The retired goal was a `cslw` CLI and a modular Uffda grammar that can parse,
 check, compile, and start a small Coleslaw application. The grammar remains.
-The Rust compiler embeds that grammar, compiled by the published `uffda` CLI,
-and links `uffda-runtime` and `kith-runtime`. `parse` and `check` run.
+The Rust compiler embeds that grammar with `uffda_runtime::embed::rust`,
+compiled by the published `uffda` CLI, and links `uffda-runtime` and
+`kith-runtime`. Hosts embed `.clsw` artifacts through `cslw::embed::rust`
+([docs/embedding.md](./embedding.md)). `parse` and `check` run.
 `compile` and `run` execute the counter program.
 
 ## Confirmed direction

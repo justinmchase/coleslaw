@@ -264,8 +264,9 @@ fn resolved() -> Result<ResolvedLanguage, Error> {
     })
 }
 
-/// Materialize the build-embedded linked ModuleGraph. No JSR package load,
-/// import map, lockfile, or Resolver::load_graph runs here.
+/// Materialize the build-embedded grammar. Native declarations come from
+/// `uffda_runtime::embed::rust`. No JSR package load, import map, lockfile,
+/// or `Resolver::load_graph` runs here.
 fn load_resolved() -> Result<ResolvedLanguage, String> {
     let (graph, entry) = crate::embedded_grammar::load_embedded_graph()?;
     Ok(ResolvedLanguage { graph, entry })

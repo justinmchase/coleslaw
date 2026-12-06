@@ -13,6 +13,8 @@ statements.
 - [Overview](./overview.spec.md): what Coleslaw is for, its principles, its
   layers and what each may cause, how a process starts, its modes, and how
   programs run.
+- [Embedding](./embedding.spec.md): compile to disk, the three run modes, the
+  embedded Uffda grammar, and the host hook for `.clsw` AST.
 - [Glossary](./glossary.spec.md): the vocabulary every other chapter, and the
   language's keywords, use.
 - [Aggregates](./aggregates.spec.md): what an aggregate is, handling a command,

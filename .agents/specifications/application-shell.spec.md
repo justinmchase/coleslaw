@@ -161,7 +161,9 @@ capitals.
 - `cslw compile` MUST parse and check the source, then write a versioned
   **Coleslaw AST** artifact (the checked module). It MUST NOT lower or
   interpret that AST into a Kith scene, and MUST NOT embed a Kith program in
-  the artifact.
+  the artifact. Hosts MAY embed that artifact as described in
+  [Coleslaw embedding](./embedding.spec.md#coleslaw-embedding). The dynamic
+  source and artifact run modes stay.
 - `cslw run` MUST load a Coleslaw AST (from source via check, or from an
   artifact), **interpret** that AST into a Kith component/scene AST, then
   execute that Kith AST. Interpretation is by declaration shape
@@ -187,10 +189,12 @@ capitals.
   [the overview](./overview.spec.md#project) states. It MUST NOT depend on
   Deno, a JSR TypeScript package, or a second compiler.
 - Grammar compilation MUST use the published `uffda` CLI. The `cslw` binary
-  embeds that grammar's resolved and linked declaration closure and links the
-  two crates. Parsing MUST NOT load, resolve, or re-link grammar packages at
-  process start. It MUST NOT reimplement those libraries, vendor them, or
-  shell out to `uffda` to parse a `.clsw` file.
+  embeds that grammar's resolved declaration closure with
+  `uffda_runtime::embed::rust` and links the two crates, as
+  [grammar embedding](./embedding.spec.md#grammar-embedding) states. Parsing
+  MUST NOT load, resolve, or re-link grammar packages at process start. It
+  MUST NOT reimplement those libraries, vendor them, or shell out to `uffda`
+  to parse a `.clsw` file.
 - Missing library behavior MUST be added in Uffda or Kith. It MUST NOT be
   copied into this repository or papered over with a private evaluator.
 - A shell demonstration MAY name a host job that is a Kith component or a Rust

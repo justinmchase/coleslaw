@@ -117,14 +117,7 @@ fn run_source(
     environment: Vec<(String, String)>,
 ) -> Result<RunResult, Error> {
     let module = checked_module(path)?;
-    let prepared = interpret::interpret(&module)?;
-    kith_runtime::interpreter::World::check(&prepared.program)
-        .map_err(|error| Error::new(error.to_string()))?;
-    let execution = execute::execute(prepared, &module, arguments, environment)?;
-    Ok(RunResult {
-        text: execution.text,
-        code: execution.code,
-    })
+    run_module(&module, arguments, environment)
 }
 
 fn run_artifact(
@@ -133,18 +126,62 @@ fn run_artifact(
     environment: Vec<(String, String)>,
 ) -> Result<RunResult, Error> {
     let value = read_artifact(path)?;
-    let module = value.get("module").cloned().unwrap_or(Json::Null);
-    if !module.is_object() {
-        return Err(Error::new("artifact is missing a module"));
-    }
-    let prepared = interpret::interpret(&module)?;
+    run_document(&value, arguments, environment)
+}
+
+/// Interpret a checked Coleslaw module and execute the Kith scene.
+///
+/// This is the dynamic execute path shared by raw source, a precompiled
+/// artifact, and a document from [`crate::embed::rust`].
+pub fn run_module(
+    module: &Json,
+    arguments: Vec<String>,
+    environment: Vec<(String, String)>,
+) -> Result<RunResult, Error> {
+    let prepared = interpret::interpret(module)?;
     kith_runtime::interpreter::World::check(&prepared.program)
         .map_err(|error| Error::new(error.to_string()))?;
-    let execution = execute::execute(prepared, &module, arguments, environment)?;
+    let execution = execute::execute(prepared, module, arguments, environment)?;
     Ok(RunResult {
         text: execution.text,
         code: execution.code,
     })
+}
+
+/// Run a compiled Coleslaw artifact document.
+///
+/// `document` is the JSON object `cslw compile` writes, or the native value
+/// from `native_declarations()`. The `version` must match this compiler. A
+/// dependency with `present: false` is rejected. The `module` is then
+/// interpreted and executed. Source is not parsed.
+pub fn run_document(
+    document: &Json,
+    arguments: Vec<String>,
+    environment: Vec<(String, String)>,
+) -> Result<RunResult, Error> {
+    let version = document.get("version").and_then(Json::as_str).unwrap_or("");
+    if version != env!("CARGO_PKG_VERSION") {
+        return Err(Error::new(format!(
+            "incompatible artifact version {version}; expected {}",
+            env!("CARGO_PKG_VERSION")
+        )));
+    }
+    if let Some(dependencies) = document.get("dependencies").and_then(Json::as_array) {
+        for dependency in dependencies {
+            if dependency.get("present").and_then(Json::as_bool) == Some(false) {
+                let specifier = dependency
+                    .get("specifier")
+                    .and_then(Json::as_str)
+                    .unwrap_or("<unknown>");
+                return Err(Error::new(format!("stale dependency {specifier}")));
+            }
+        }
+    }
+    let module = document.get("module").cloned().unwrap_or(Json::Null);
+    if !module.is_object() {
+        return Err(Error::new("artifact is missing a module"));
+    }
+    run_module(&module, arguments, environment)
 }
 
 fn artifact_path(source: &Path) -> PathBuf {
@@ -170,26 +207,7 @@ fn looks_like_artifact(path: &Path) -> bool {
 fn read_artifact(path: &Path) -> Result<Json, Error> {
     let text = std::fs::read_to_string(path)
         .map_err(|error| Error::new(format!("cannot read {}: {error}", path.display())))?;
-    let value = decode_artifact(&text)?;
-    let version = value.get("version").and_then(Json::as_str).unwrap_or("");
-    if version != env!("CARGO_PKG_VERSION") {
-        return Err(Error::new(format!(
-            "incompatible artifact version {version}; expected {}",
-            env!("CARGO_PKG_VERSION")
-        )));
-    }
-    if let Some(dependencies) = value.get("dependencies").and_then(Json::as_array) {
-        for dependency in dependencies {
-            if dependency.get("present").and_then(Json::as_bool) == Some(false) {
-                let specifier = dependency
-                    .get("specifier")
-                    .and_then(Json::as_str)
-                    .unwrap_or("<unknown>");
-                return Err(Error::new(format!("stale dependency {specifier}")));
-            }
-        }
-    }
-    Ok(value)
+    decode_artifact(&text)
 }
 
 fn decode_artifact(text: &str) -> Result<Json, Error> {

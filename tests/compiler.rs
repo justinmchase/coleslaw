@@ -895,6 +895,87 @@ fn req_compiler_005_embeds_resolved_grammar_closure() {
     let ran = run_in(&dir, &["run", "hello.clsw", "job", "hello"]);
     assert!(ran.status.success(), "{}", stderr(&ran));
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "Hello World!\n");
+    assert!(
+        stderr(&ran).is_empty(),
+        "static hello must not write stderr: {}",
+        stderr(&ran)
+    );
+
+    let manifest = include_str!("../Cargo.toml");
+    assert_eq!(
+        manifest.matches("tag = \"0.11.1\"").count(),
+        2,
+        "{manifest}"
+    );
+    assert_eq!(
+        manifest.matches("version = \"0.11.1\"").count(),
+        2,
+        "{manifest}"
+    );
+    assert!(manifest.contains("tag = \"0.1.3\""));
+    assert!(
+        !manifest.contains("embed-languages"),
+        "Uffda's product grammar feature must stay off"
+    );
+    let build = include_str!("../build.rs");
+    assert!(build.contains("uffda_runtime::embed::rust"));
+    assert!(!build.contains("GRAPH_BLOB"));
+    let runtime = include_str!("../src/embedded_grammar.rs");
+    assert!(!runtime.contains("load_graph"));
+    assert!(!runtime.contains("JsrPackages"));
+    assert!(!runtime.contains("uffda.lock"));
+}
+
+#[test]
+// req:compiler-006
+fn req_compiler_006_three_modes_run_hello() {
+    let source = include_str!("../examples/hello/hello.clsw");
+    let dir = temp("embed-hello");
+    fs::write(dir.join("hello.clsw"), source).unwrap();
+
+    let from_source = run_in(&dir, &["run", "hello.clsw", "job", "hello"]);
+    assert!(from_source.status.success(), "{}", stderr(&from_source));
+    assert_eq!(
+        String::from_utf8_lossy(&from_source.stdout),
+        "Hello World!\n"
+    );
+    assert!(stderr(&from_source).is_empty(), "{}", stderr(&from_source));
+
+    let compiled = run_in(&dir, &["compile", "hello.clsw"]);
+    assert!(compiled.status.success(), "{}", stderr(&compiled));
+    let artifact_path = dir.join("hello.clsw.ast");
+    let artifact: Json =
+        serde_json::from_str(&fs::read_to_string(&artifact_path).unwrap()).unwrap();
+    assert!(artifact.get("program").is_none());
+
+    let from_artifact = run_in(&dir, &["run", "hello.clsw.ast", "job", "hello"]);
+    assert!(from_artifact.status.success(), "{}", stderr(&from_artifact));
+    assert_eq!(
+        String::from_utf8_lossy(&from_artifact.stdout),
+        "Hello World!\n"
+    );
+    assert!(
+        stderr(&from_artifact).is_empty(),
+        "{}",
+        stderr(&from_artifact)
+    );
+
+    let generated_path = dir.join("programs.rs");
+    cslw::embed::rust(cslw::embed::Rust {
+        artifact_root: dir.clone(),
+        authored_root: None,
+        logical_root: String::new(),
+        out_file: generated_path.clone(),
+    })
+    .expect("embed hello artifact");
+    let generated = fs::read_to_string(&generated_path).unwrap();
+    assert!(generated.contains("include_str!"));
+    assert!(generated.contains("fn native_declaration_0()"));
+    assert!(generated.contains("hello.clsw"));
+    assert!(!generated.contains("serde_json::from_str"));
+
+    let native = native_document(&dir, &generated_path);
+    assert_eq!(native, artifact);
 }
 
 struct Response {
@@ -1066,4 +1147,60 @@ fn run_in(dir: &std::path::Path, args: &[&str]) -> std::process::Output {
         .args(args)
         .output()
         .expect("run cslw")
+}
+
+/// Compile the generated native constructor and return the document it builds.
+fn native_document(dir: &Path, generated: &Path) -> Json {
+    let host = dir.join("host");
+    fs::create_dir_all(host.join("src")).unwrap();
+    fs::write(
+        host.join("Cargo.toml"),
+        r#"
+[package]
+name = "embed_host"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+"#,
+    )
+    .unwrap();
+    let include = generated.display().to_string().replace('\\', "/");
+    fs::write(
+        host.join("src/main.rs"),
+        format!(
+            r#"
+include!(r"{include}");
+fn main() {{
+    let modules = native_declarations();
+    assert_eq!(modules.len(), 1);
+    println!("{{}}", modules[0].1);
+}}
+"#
+        ),
+    )
+    .unwrap();
+    let output = Command::new("cargo")
+        .arg("run")
+        .arg("--quiet")
+        .arg("--manifest-path")
+        .arg(host.join("Cargo.toml"))
+        .env("CARGO_TARGET_DIR", dir.join("host-target"))
+        .output()
+        .expect("cargo run embed host");
+    assert!(
+        output.status.success(),
+        "native host failed\nstdout {}\nstderr {}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let line = stdout
+        .lines()
+        .rev()
+        .find(|line| !line.is_empty())
+        .expect("native host printed a document");
+    serde_json::from_str(line).unwrap_or_else(|error| panic!("{error}: {line}"))
 }
