@@ -5,6 +5,7 @@ spec_ref:
   - ".agents/specifications/application-shell.spec.md#cli-and-artifacts"
   - ".agents/specifications/overview.spec.md#compilation"
   - ".agents/specifications/overview.spec.md#project"
+  - ".agents/specifications/embedding.spec.md#grammar-embedding"
 ---
 
 # Compiler commands
@@ -14,8 +15,9 @@ spec_ref:
 Preconditions:
 
 - The published `uffda` CLI has compiled `src/grammar/application.uff`.
-- `cslw` embeds that grammar's resolved and linked declaration closure and
-  links `uffda-runtime` and `kith-runtime`.
+- `cslw` embeds that grammar closure with `uffda_runtime::embed::rust`
+  (original AST and native declarations) and links `uffda-runtime` and
+  `kith-runtime`.
 
 Expected behavior:
 

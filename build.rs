@@ -1,16 +1,17 @@
-//! Compile Coleslaw's `.uff` grammar with a published `uffda` CLI, resolve its
-//! declaration closure (local modules plus JSR dependencies), link that graph,
-//! and embed the **linked** [`ModuleGraph`] so `cslw` never loads, resolves, or
-//! re-links grammar packages when parsing a `.clsw` file.
+//! Compile Coleslaw's `.uff` grammar with the published `uffda` CLI, link the
+//! declaration closure once, and embed it with `uffda_runtime::embed::rust`.
 //!
-//! `CompiledModuleGraph::compile` stays a runtime step: that type is not a
-//! clean build-time embed.
+//! The generated Rust keeps each original `.uff.ast` record and a native
+//! `ModuleDeclaration` constructor. Link tables are emitted beside that file so
+//! parsing a `.clsw` file does not load packages, read the lockfile, apply the
+//! import map, or call `Resolver::load_graph`.
+//!
+//! `CompiledModuleGraph::compile` stays a runtime step.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use uffda_runtime::codec::data::DataNode;
-use uffda_runtime::resolver::graph::{MemberKind, ModuleMember};
+use uffda_runtime::resolver::graph::{MemberKind, ModuleMember, ResolvedModule};
 use uffda_runtime::resolver::packages::{JsrPackages, Lockfile};
 use uffda_runtime::resolver::{decode_artifact, Resolver};
 use url::Url;
@@ -60,10 +61,10 @@ fn main() {
         manifest.join("bin")
     };
     let out_dir = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
-    embed_linked_graph(&manifest, &artifact_root, &out_dir);
+    embed_closure(&manifest, &artifact_root, &out_dir);
 }
 
-fn embed_linked_graph(manifest: &Path, artifact_root: &Path, out_dir: &Path) {
+fn embed_closure(manifest: &Path, artifact_root: &Path, out_dir: &Path) {
     let builtin = Url::parse("file:///coleslaw/builtin/").expect("builtin root");
     let mut resolver = Resolver::new(manifest.to_path_buf(), manifest.join("bin"))
         .expect("open Coleslaw grammar resolver");
@@ -78,6 +79,7 @@ fn embed_linked_graph(manifest: &Path, artifact_root: &Path, out_dir: &Path) {
         );
     }
 
+    let mut originals = HashMap::new();
     let mut entry = None;
     for file in &local_files {
         let relative = file
@@ -86,9 +88,7 @@ fn embed_linked_graph(manifest: &Path, artifact_root: &Path, out_dir: &Path) {
             .to_str()
             .expect("utf-8 artifact path")
             .replace('\\', "/");
-        let stem = relative
-            .strip_suffix(".uff.ast")
-            .expect(".uff.ast suffix");
+        let stem = relative.strip_suffix(".uff.ast").expect(".uff.ast suffix");
         let logical = format!("{stem}.uff");
         let url = builtin.join(&logical).expect("join logical grammar path");
         let text = std::fs::read_to_string(file).expect("read local grammar artifact");
@@ -97,6 +97,7 @@ fn embed_linked_graph(manifest: &Path, artifact_root: &Path, out_dir: &Path) {
         if logical.ends_with("application.uff") {
             entry = Some(url.clone());
         }
+        originals.insert(url.clone(), file.clone());
         resolver.insert_declaration(url, declaration);
     }
     let entry = entry.expect("Coleslaw application.uff artifact missing");
@@ -112,148 +113,216 @@ fn embed_linked_graph(manifest: &Path, artifact_root: &Path, out_dir: &Path) {
         .load_graph(&entry)
         .unwrap_or_else(|error| panic!("resolve Coleslaw grammar closure: {error}"));
 
-    let blob_path = out_dir.join("grammar.bin");
-    let blob = encode_graph(&entry, &graph.modules);
-    std::fs::write(&blob_path, &blob).expect("write grammar.bin");
+    let staging = out_dir.join("grammar-embed");
+    std::fs::create_dir_all(&staging).expect("create grammar embed staging");
 
-    let mut urls: Vec<_> = graph
-        .modules
-        .keys()
-        .map(|url| url.as_str().to_string())
-        .collect();
-    urls.sort();
+    let mut urls: Vec<_> = graph.modules.keys().cloned().collect();
+    urls.sort_by(|left, right| left.as_str().cmp(right.as_str()));
 
-    let languages = out_dir.join("languages.rs");
-    let absolute = blob_path.canonicalize().expect("canonicalize grammar.bin");
+    let mut staged = Vec::new();
+    let mut linked = Vec::new();
+    for (index, url) in urls.iter().enumerate() {
+        let module = &graph.modules[url];
+        let stem = format!("m{index:04}_{}", slug(url.as_str()));
+        let file_name = format!("{stem}.uff.ast");
+        let path = staging.join(&file_name);
+        let bytes = if let Some(original) = originals.get(url) {
+            std::fs::read(original).unwrap_or_else(|error| {
+                panic!(
+                    "read original grammar artifact {}: {error}",
+                    original.display()
+                )
+            })
+        } else if let Some(cached) = cached_dependency_artifact(url) {
+            cached
+        } else {
+            uffda_runtime::codec::declaration::encode_declaration_documents(&module.declaration)
+                .unwrap_or_else(|error| panic!("encode dependency module {url}: {error}"))
+                .into_bytes()
+        };
+        write_if_changed(&path, &bytes);
+        let logical = format!("grammar/{stem}.uff");
+        staged.push(file_name);
+        linked.push(Linked {
+            url: url.clone(),
+            logical,
+            module,
+        });
+    }
+    if let Ok(entries) = std::fs::read_dir(&staging) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if !staged.iter().any(|staged| staged == &name) {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+
+    uffda_runtime::embed::rust(uffda_runtime::embed::Rust {
+        artifact_root: staging,
+        authored_root: None,
+        logical_root: "grammar".into(),
+        out_file: out_dir.join("languages.rs"),
+    })
+    .unwrap_or_else(|error| panic!("uffda_runtime::embed::rust failed: {error}"));
+
+    write_link(&out_dir.join("grammar_link.rs"), &entry, &linked);
+}
+
+struct Linked<'a> {
+    url: Url,
+    logical: String,
+    module: &'a ResolvedModule,
+}
+
+fn write_link(path: &Path, entry: &Url, linked: &[Linked<'_>]) {
     let mut source = String::new();
+    source.push_str("// @generated by cslw build — grammar link tables. Do not edit.\n");
+    source.push_str("// Declaration bodies are languages.rs from uffda_runtime::embed::rust.\n");
+    source.push_str("#[allow(dead_code)]\n");
+    source.push_str("pub struct LinkMember {\n");
+    source.push_str("    pub module_url: &'static str,\n");
+    source.push_str("    pub kind: u8,\n");
+    source.push_str("    pub declaration_index: usize,\n");
+    source.push_str("}\n\n");
+    source.push_str("pub struct LinkModule {\n");
+    source.push_str("    pub url: &'static str,\n");
+    source.push_str("    pub logical: &'static str,\n");
+    source.push_str("    pub locals: &'static [(&'static str, LinkMember)],\n");
+    source.push_str("    pub imports: &'static [(&'static str, LinkMember)],\n");
+    source.push_str("    pub exports: &'static [(&'static str, LinkMember)],\n");
+    source.push_str("    pub default_member: Option<LinkMember>,\n");
+    source.push_str("}\n\n");
     source.push_str(&format!(
-        "pub const ENTRY_URL: &str = {:?};\n",
+        "pub const ENTRY_URL: &str = {:?};\n\n",
         entry.as_str()
     ));
-    source.push_str("pub const DECLARATION_URLS: &[&str] = &[\n");
-    for url in &urls {
-        source.push_str(&format!("    {url:?},\n"));
+    source.push_str("pub static MODULES: &[LinkModule] = &[\n");
+    for module in linked {
+        source.push_str("    LinkModule {\n");
+        source.push_str(&format!("        url: {:?},\n", module.url.as_str()));
+        source.push_str(&format!("        logical: {:?},\n", module.logical));
+        source.push_str(&format!(
+            "        locals: {},\n",
+            emit_members(&module.module.locals)
+        ));
+        source.push_str(&format!(
+            "        imports: {},\n",
+            emit_members(&module.module.imports)
+        ));
+        source.push_str(&format!(
+            "        exports: {},\n",
+            emit_members(&module.module.exports)
+        ));
+        source.push_str(&format!(
+            "        default_member: {},\n",
+            match &module.module.default {
+                Some(member) => format!("Some({})", emit_member(member)),
+                None => "None".into(),
+            }
+        ));
+        source.push_str("    },\n");
     }
     source.push_str("];\n");
-    source.push_str(&format!(
-        "pub static GRAPH_BLOB: &[u8] = include_bytes!(\"{}\");\n",
-        absolute.display().to_string().replace('\\', "/")
-    ));
-    std::fs::write(&languages, source).expect("write languages.rs");
+    write_if_changed(path, source.as_bytes());
 }
 
-fn encode_graph(
-    entry: &Url,
-    modules: &std::collections::HashMap<Url, uffda_runtime::resolver::graph::ResolvedModule>,
-) -> Vec<u8> {
-    let mut out = Vec::new();
-    out.extend_from_slice(b"CSLG");
-    write_u32(&mut out, 1);
-    write_string(&mut out, entry.as_str());
-    write_u32(&mut out, modules.len() as u32);
-    let mut urls: Vec<_> = modules.keys().collect();
-    urls.sort_by_key(|url| url.as_str());
-    for url in urls {
-        let module = &modules[url];
-        write_string(&mut out, url.as_str());
-        encode_docs(&mut out, &module.declaration.imports);
-        encode_docs(&mut out, &module.declaration.exports);
-        encode_docs(&mut out, &module.declaration.rules);
-        encode_docs(&mut out, &module.declaration.funcs);
-        encode_docs(&mut out, &module.declaration.decorators);
-        encode_members(&mut out, &module.locals);
-        encode_members(&mut out, &module.imports);
-        encode_members(&mut out, &module.exports);
-        match &module.default {
-            Some(member) => {
-                out.push(1);
-                encode_member(&mut out, member);
-            }
-            None => out.push(0),
-        }
+fn emit_members(members: &BTreeMap<String, ModuleMember>) -> String {
+    if members.is_empty() {
+        return "&[]".into();
     }
-    out
-}
-
-fn encode_docs(out: &mut Vec<u8>, docs: &[uffda_runtime::codec::data::DataDocument]) {
-    write_u32(out, docs.len() as u32);
-    for doc in docs {
-        encode_document(out, doc);
-    }
-}
-
-fn encode_document(out: &mut Vec<u8>, doc: &uffda_runtime::codec::data::DataDocument) {
-    write_u32(out, doc.nodes().len() as u32);
-    write_u32(out, doc.root() as u32);
-    for node in doc.nodes() {
-        encode_node(out, node);
-    }
-}
-
-fn encode_node(out: &mut Vec<u8>, node: &DataNode) {
-    match node {
-        DataNode::Undefined => out.push(0),
-        DataNode::Null => out.push(1),
-        DataNode::Boolean(value) => {
-            out.push(2);
-            out.push(u8::from(*value));
-        }
-        DataNode::Number(value) => {
-            out.push(3);
-            out.extend_from_slice(&value.to_le_bytes());
-        }
-        DataNode::String(value) => {
-            out.push(4);
-            write_bytes(out, &value.to_wtf8());
-        }
-        DataNode::Array(items) => {
-            out.push(5);
-            write_u32(out, items.len() as u32);
-            for item in items {
-                write_u32(out, *item as u32);
-            }
-        }
-        DataNode::Object(entries) => {
-            out.push(6);
-            write_u32(out, entries.len() as u32);
-            for (key, value) in entries {
-                write_u32(out, *key as u32);
-                write_u32(out, *value as u32);
-            }
-        }
-        other => panic!("unsupported data node in Coleslaw grammar embed: {other:?}"),
-    }
-}
-
-fn encode_members(out: &mut Vec<u8>, members: &BTreeMap<String, ModuleMember>) {
-    write_u32(out, members.len() as u32);
+    let mut source = String::from("&[\n");
     for (name, member) in members {
-        write_string(out, name);
-        encode_member(out, member);
+        source.push_str(&format!(
+            "            ({name:?}, {}),\n",
+            emit_member(member)
+        ));
     }
+    source.push_str("        ]");
+    source
 }
 
-fn encode_member(out: &mut Vec<u8>, member: &ModuleMember) {
-    write_string(out, member.module_url.as_str());
-    out.push(match member.kind {
+fn emit_member(member: &ModuleMember) -> String {
+    format!(
+        "LinkMember {{ module_url: {:?}, kind: {}, declaration_index: {} }}",
+        member.module_url.as_str(),
+        kind_tag(member.kind),
+        member.declaration_index
+    )
+}
+
+fn kind_tag(kind: MemberKind) -> u8 {
+    match kind {
         MemberKind::Rule => 0,
         MemberKind::Func => 1,
         MemberKind::Decorator => 2,
-    });
-    write_u32(out, member.declaration_index as u32);
+    }
 }
 
-fn write_u32(out: &mut Vec<u8>, value: u32) {
-    out.extend_from_slice(&value.to_le_bytes());
+/// Original package `.uff.ast` bytes from the Uffda cache, when this URL is a
+/// registry file the resolver just loaded. Falls back to re-encoding otherwise.
+fn cached_dependency_artifact(url: &Url) -> Option<Vec<u8>> {
+    let rest = url.as_str().strip_prefix("https://jsr.io/")?;
+    let mut parts = rest.splitn(4, '/');
+    let scope = parts.next()?;
+    let name = parts.next()?;
+    let version = parts.next()?;
+    let source = parts.next()?;
+    let stem = source.strip_suffix(".uff")?;
+    let cache = uffda_runtime::resolver::packages::default_cache_dir().ok()?;
+    let package = cache.join("jsr").join(scope).join(name).join(version);
+    let out_dir = out_dir_of(&package.join("uffda.jsonc")).unwrap_or_else(|| "bin".into());
+    let artifact = package
+        .join(&out_dir)
+        .join("ast")
+        .join(format!("{stem}.uff.ast"));
+    let bytes = std::fs::read(&artifact).ok()?;
+    if bytes.is_empty() {
+        None
+    } else {
+        Some(bytes)
+    }
 }
 
-fn write_string(out: &mut Vec<u8>, value: &str) {
-    write_bytes(out, value.as_bytes());
+fn out_dir_of(project: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(project).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&strip_jsonc(&text)).ok()?;
+    value
+        .get("outDir")
+        .and_then(|value| value.as_str())
+        .map(|value| value.trim_start_matches("./").to_string())
 }
 
-fn write_bytes(out: &mut Vec<u8>, value: &[u8]) {
-    write_u32(out, value.len() as u32);
-    out.extend_from_slice(value);
+fn slug(url: &str) -> String {
+    let mut out = String::new();
+    for ch in url.chars() {
+        if ch.is_ascii_alphanumeric() {
+            out.push(ch.to_ascii_lowercase());
+        } else if !out.ends_with('_') {
+            out.push('_');
+        }
+        if out.len() >= 48 {
+            break;
+        }
+    }
+    let trimmed = out.trim_matches('_');
+    if trimmed.is_empty() {
+        "module".into()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+fn write_if_changed(path: &Path, bytes: &[u8]) {
+    if let Ok(existing) = std::fs::read(path) {
+        if existing == bytes {
+            return;
+        }
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).expect("create parent for generated embed file");
+    }
+    std::fs::write(path, bytes).unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
 }
 
 fn import_map(manifest: &Path) -> BTreeMap<String, String> {

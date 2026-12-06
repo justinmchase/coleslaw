@@ -207,7 +207,7 @@ version = "0.1.0"
 dependencies = [
  "kith-runtime",
  "serde_json",
- "uffda-runtime 0.11.0 (git+https://github.com/justinmchase/uffda?rev=bdd9526d9d5de96ecf8125180dfe56fcb4433f9f)",
+ "uffda-runtime 0.11.1",
  "url",
 ]
 
@@ -595,8 +595,8 @@ dependencies = [
  "serde",
  "serde_json",
  "time",
- "uffda-heap 0.11.0 (git+https://github.com/justinmchase/uffda?tag=0.11.0)",
- "uffda-runtime 0.11.0 (git+https://github.com/justinmchase/uffda?tag=0.11.0)",
+ "uffda-heap 0.11.0",
+ "uffda-runtime 0.11.0",
  "url",
 ]
 
@@ -1059,8 +1059,8 @@ source = "git+https://github.com/justinmchase/uffda?tag=0.11.0#bdd9526d9d5de96ec
 
 [[package]]
 name = "uffda-build"
-version = "0.11.0"
-source = "git+https://github.com/justinmchase/uffda?rev=bdd9526d9d5de96ecf8125180dfe56fcb4433f9f#bdd9526d9d5de96ecf8125180dfe56fcb4433f9f"
+version = "0.11.1"
+source = "git+https://github.com/justinmchase/uffda?tag=0.11.1#8deb3b79bd9eb2c8bec3e86659e0076803a8add9"
 
 [[package]]
 name = "uffda-codec"
@@ -1077,8 +1077,8 @@ dependencies = [
 
 [[package]]
 name = "uffda-codec"
-version = "0.11.0"
-source = "git+https://github.com/justinmchase/uffda?rev=bdd9526d9d5de96ecf8125180dfe56fcb4433f9f#bdd9526d9d5de96ecf8125180dfe56fcb4433f9f"
+version = "0.11.1"
+source = "git+https://github.com/justinmchase/uffda?tag=0.11.1#8deb3b79bd9eb2c8bec3e86659e0076803a8add9"
 dependencies = [
  "base64 0.22.1",
  "num-bigint",
@@ -1094,16 +1094,16 @@ version = "0.11.0"
 source = "git+https://github.com/justinmchase/uffda?tag=0.11.0#bdd9526d9d5de96ecf8125180dfe56fcb4433f9f"
 dependencies = [
  "gc-arena",
- "uffda-heap-derive 0.11.0 (git+https://github.com/justinmchase/uffda?tag=0.11.0)",
+ "uffda-heap-derive 0.11.0",
 ]
 
 [[package]]
 name = "uffda-heap"
-version = "0.11.0"
-source = "git+https://github.com/justinmchase/uffda?rev=bdd9526d9d5de96ecf8125180dfe56fcb4433f9f#bdd9526d9d5de96ecf8125180dfe56fcb4433f9f"
+version = "0.11.1"
+source = "git+https://github.com/justinmchase/uffda?tag=0.11.1#8deb3b79bd9eb2c8bec3e86659e0076803a8add9"
 dependencies = [
  "gc-arena",
- "uffda-heap-derive 0.11.0 (git+https://github.com/justinmchase/uffda?rev=bdd9526d9d5de96ecf8125180dfe56fcb4433f9f)",
+ "uffda-heap-derive 0.11.1",
 ]
 
 [[package]]
@@ -1119,8 +1119,8 @@ dependencies = [
 
 [[package]]
 name = "uffda-heap-derive"
-version = "0.11.0"
-source = "git+https://github.com/justinmchase/uffda?rev=bdd9526d9d5de96ecf8125180dfe56fcb4433f9f#bdd9526d9d5de96ecf8125180dfe56fcb4433f9f"
+version = "0.11.1"
+source = "git+https://github.com/justinmchase/uffda?tag=0.11.1#8deb3b79bd9eb2c8bec3e86659e0076803a8add9"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1147,17 +1147,17 @@ dependencies = [
  "serde_json",
  "sha2",
  "time",
- "uffda-build 0.11.0 (git+https://github.com/justinmchase/uffda?tag=0.11.0)",
- "uffda-codec 0.11.0 (git+https://github.com/justinmchase/uffda?tag=0.11.0)",
- "uffda-heap 0.11.0 (git+https://github.com/justinmchase/uffda?tag=0.11.0)",
+ "uffda-build 0.11.0",
+ "uffda-codec 0.11.0",
+ "uffda-heap 0.11.0",
  "ureq",
  "url",
 ]
 
 [[package]]
 name = "uffda-runtime"
-version = "0.11.0"
-source = "git+https://github.com/justinmchase/uffda?rev=bdd9526d9d5de96ecf8125180dfe56fcb4433f9f#bdd9526d9d5de96ecf8125180dfe56fcb4433f9f"
+version = "0.11.1"
+source = "git+https://github.com/justinmchase/uffda?tag=0.11.1#8deb3b79bd9eb2c8bec3e86659e0076803a8add9"
 dependencies = [
  "base64 0.22.1",
  "bs58",
@@ -1173,9 +1173,9 @@ dependencies = [
  "serde_json",
  "sha2",
  "time",
- "uffda-build 0.11.0 (git+https://github.com/justinmchase/uffda?rev=bdd9526d9d5de96ecf8125180dfe56fcb4433f9f)",
- "uffda-codec 0.11.0 (git+https://github.com/justinmchase/uffda?rev=bdd9526d9d5de96ecf8125180dfe56fcb4433f9f)",
- "uffda-heap 0.11.0 (git+https://github.com/justinmchase/uffda?rev=bdd9526d9d5de96ecf8125180dfe56fcb4433f9f)",
+ "uffda-build 0.11.1",
+ "uffda-codec 0.11.1",
+ "uffda-heap 0.11.1",
  "ureq",
  "url",
 ]

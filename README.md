@@ -7,7 +7,9 @@ may send.
 
 Coleslaw is a Rust project on `uffda-runtime` and `kith-runtime`. It does not
 reimplement those libraries. The published `uffda` CLI compiles the `.uff`
-grammar, and the `cslw` binary embeds that grammar. `parse` and `check` are
+grammar, and the `cslw` binary embeds that grammar with
+`uffda_runtime::embed::rust`. Hosts embed compiled `.clsw` the same way. See
+[docs/embedding.md](./docs/embedding.md). `parse` and `check` are
 implemented. `compile` and `run` execute
 [counter-runtime.clsw](./examples/domain/counter-runtime.clsw) as one Kith
 scene. Any other program fails with a diagnostic and writes nothing. Deno,
@@ -150,6 +152,12 @@ Coleslaw does not ship a private evaluator.
 The shell example at [examples/shell/app.clsw](./examples/shell/app.clsw) shows
 config, a short mode label, and one selected job. The job is a host driver,
 not a file in this repository.
+
+## Embedding
+
+`cslw` runs from raw `.clsw` source, from a `.clsw.ast` artifact, or from AST
+embedded by `cslw::embed::rust`. The recipe is
+[docs/embedding.md](./docs/embedding.md).
 
 ## Specifications
 

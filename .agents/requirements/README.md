@@ -13,6 +13,7 @@ lowered counter scene.
 - [Counter scene](./compiler/003-counter-scene.requirement.md)
 - [Hello scene](./compiler/004-hello-scene.requirement.md)
 - [Embedded resolved grammar](./compiler/005-embedded-resolved-grammar.requirement.md)
+- [Embed compiled Coleslaw AST](./compiler/006-embed-clsw.requirement.md)
 
 ## Application shell
 

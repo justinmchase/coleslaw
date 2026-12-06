@@ -1,26 +1,32 @@
 ---
 id: compiler-005
-title: cslw embeds the linked grammar graph; parse does not load or resolve packages
+title: cslw embeds grammar AST and native declarations; parse does not resolve packages
 spec_ref:
+  - ".agents/specifications/embedding.spec.md#grammar-embedding"
   - ".agents/specifications/overview.spec.md#project"
   - ".agents/specifications/overview.spec.md#compilation"
   - ".agents/specifications/application-shell.spec.md#delivery-scope"
 ---
 
-# Embedded resolved grammar
+# Embedded grammar AST
 
 ## Requirement
 
 Preconditions:
 
-- The published `uffda` CLI has compiled `src/grammar/application.uff` and its
-  local modules at crate build time.
-- Build has resolved and linked that grammar's declaration closure, including
-  JSR dependency modules, into an embedded linked `ModuleGraph` blob plus
-  `ENTRY_URL` / `DECLARATION_URLS`.
+- The published `uffda` 0.11.1 CLI has compiled `src/grammar/application.uff`
+  and its local modules at crate build time.
+- Build has resolved that grammar's declaration closure, including dependency
+  modules, and called `uffda_runtime::embed::rust` on those `.uff.ast` records.
+- Direct Uffda git dependencies pin tag `0.11.1` and version `0.11.1`.
+  Uffda's `embed-languages` feature is not enabled.
 
 Expected behavior:
 
+- The generated embed MUST come from `uffda_runtime::embed::rust` and MUST
+  include `DECLARATIONS` with `include_str!` plus `native_declarations()` /
+  `native_declaration_N()` built with `DataDocument::from_nodes`. Native
+  constructors MUST NOT call declaration-codec decode.
 - The built `cslw` binary MUST expose a non-empty embedded declaration URL
   table and an `ENTRY_URL` for the Coleslaw language module.
 - That table MUST include the Coleslaw application module and at least one
@@ -35,6 +41,8 @@ Expected behavior:
 Postconditions:
 
 - Grammar package load, resolve, and link are build-time work, not the parse
-  hot path. Runtime still compiles the embedded linked graph into a
-  `CompiledModuleGraph` (that type is not a clean embed).
-- Tests: `tests/compiler.rs` (`req_compiler_005_*`).
+  hot path. Runtime still compiles the embedded declarations into a
+  `CompiledModuleGraph`.
+- Tests: `src/embedded_grammar.rs`
+  (`req_compiler_005_embed_rust_keeps_ast_and_native_declarations`),
+  `tests/compiler.rs` (`req_compiler_005_*`).

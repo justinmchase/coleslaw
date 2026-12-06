@@ -18,9 +18,9 @@ jobs:
       - name: Specs audit
         uses: justinmchase/specs@v1
 
-      - uses: justinmchase/uffda/.github/actions/uffda-setup@0.10.9
+      - uses: justinmchase/uffda/.github/actions/uffda-setup@0.11.1
         with:
-          version: 0.10.9
+          version: 0.11.1
 
       - uses: dtolnay/rust-toolchain@stable
 
