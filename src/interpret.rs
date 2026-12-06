@@ -3,6 +3,10 @@
 //! `cslw compile` writes the Coleslaw AST only. `cslw run` loads that AST,
 //! calls [`interpret`], then executes the resulting Kith scene. Dispatch is by
 //! declaration shape (`application` vs legacy `program`), not by sample name.
+//!
+//! A job `send` is lowered as a message to a service port. This module does not
+//! interpret Stdio commands; the ambient [`crate::stdio`] service receives the
+//! message and decides newline, stream, and read-line behavior.
 
 use crate::config::{declarations, expand_pattern, segments};
 use crate::error::Error;
@@ -10,6 +14,7 @@ use crate::lower::{
     self, assign, bool_lit, call, component, field, goto, handler, import, instance, p_any, p_eq,
     p_sym, p_then, p_var, port, send_self, send_to, seq, state, str_lit, sym, Prepared, PreparedKind,
 };
+use crate::stdio;
 use kith_runtime::ast::{Export, Program, Scene};
 use kith_runtime::builtin;
 use serde_json::{json, Value as Json};
@@ -46,10 +51,12 @@ struct ApplicationModel {
     mode_label: String,
     job_label: String,
     start_state: String,
-    /// String template from `@Log` / `@Write` (Uffda string-pattern AST).
+    /// Port of the start-state `send to …` (for example `stdio`).
+    send_port: String,
+    /// Message head symbol from that send, passed through to the service.
+    send_command: String,
+    /// String template from the send (Uffda string-pattern AST).
     format_template: Json,
-    /// `@Log` appends a newline; `@Write` does not.
-    append_newline: bool,
     args: Vec<ArgField>,
 }
 
@@ -142,69 +149,76 @@ fn application_model(module: &Json) -> Result<ApplicationModel, Error> {
     let Some(start_state) = text(start, "name").map(str::to_string) else {
         return Err(outside("the start state has no name"));
     };
-    let (format_template, append_newline) = greet_format(start)?;
+    let send = start_send(start)?;
     Ok(ApplicationModel {
         application: application_name,
         mode_label,
         job_label,
         start_state,
-        format_template,
-        append_newline,
+        send_port: send.port,
+        send_command: send.command,
+        format_template: send.template,
         args,
     })
 }
 
-fn greet_format(state: &Json) -> Result<(Json, bool), Error> {
+struct StartSend {
+    port: String,
+    command: String,
+    template: Json,
+}
+
+/// Lower a start-state `send to <port> @Command text;` as an opaque service
+/// message. The command symbol is passed through; this interpreter does not
+/// interpret particular Stdio commands.
+fn start_send(state: &Json) -> Result<StartSend, Error> {
     let body = array(state, "body");
     let [step] = body else {
         return Err(outside("the start state must send exactly one message"));
     };
-    if kind(step) != Some("sendTo") || text(step, "port") != Some("stdio") {
-        return Err(outside("the start state must send to stdio"));
+    if kind(step) != Some("sendTo") {
+        return Err(outside("the start state must be a send"));
     }
-    let message = array(step, "message");
-    let Some(command) = message.first() else {
-        return Err(outside("the stdio send has no message"));
+    let Some(port) = text(step, "port").map(str::to_string) else {
+        return Err(outside("the send has no port"));
     };
-    let append_newline = if is_symbol(command, "Log") || is_symbol(command, "Err") {
-        true
-    } else if is_symbol(command, "Write") {
-        false
-    } else {
-        return Err(outside("the stdio send must @Log, @Write, or @Err"));
+    let message = array(step, "message");
+    let Some(command) = message.first().and_then(symbol_name) else {
+        return Err(outside("the send message must start with a symbol"));
     };
     let Some(template) = message.get(1) else {
-        return Err(outside("the stdio send has no text"));
+        return Err(outside("the send has no text"));
     };
     if kind(template) != Some("string") && string_literal(template).is_none() {
-        return Err(outside("the stdio send text must be a string"));
+        return Err(outside("the send text must be a string"));
     }
-    Ok((template.clone(), append_newline))
+    Ok(StartSend {
+        port,
+        command,
+        template: template.clone(),
+    })
 }
 
-fn is_symbol(value: &Json, name: &str) -> bool {
-    (kind(value) == Some("symbol") && text(value, "name") == Some(name))
-        || value.as_str() == Some(name)
+fn symbol_name(value: &Json) -> Option<String> {
+    if kind(value) == Some("symbol") {
+        return text(value, "name").map(str::to_string);
+    }
+    value.as_str().map(str::to_string)
 }
 
 fn application_program(model: &ApplicationModel) -> Result<Program, Error> {
+    let mut imports = vec![import("kith:process", &["Process"])];
+    imports.extend(stdio::imports());
     let mut program = Program {
         kind: "program".into(),
-        imports: vec![
-            import("kith:process", &["Process"]),
-            // Stdio's live component owns stdin/stdout/stderr. Coleslaw source
-            // never imports kith:stdio; the interpreter binds the streams under
-            // the ambient Stdio service.
-            import("kith:stdio", &["Stdin", "Stdout", "Stderr"]),
-            import("kith:encoding", &["utf8_encode"]),
-        ],
+        imports,
         exports: vec![Export {
             kind: "export".into(),
             name: "Main".into(),
         }],
         decorators: Vec::new(),
         contracts: Vec::new(),
-        components: vec![stdio_component(), application_component(model)],
+        components: vec![stdio::component_decl(), application_component(model)],
         scenes: vec![Scene {
             kind: "scene".into(),
             name: "Main".into(),
@@ -216,15 +230,7 @@ fn application_program(model: &ApplicationModel) -> Result<Program, Error> {
                 None,
                 vec![
                     instance("Process", Some("proc"), vec![]),
-                    instance(
-                        "Stdio",
-                        Some("stdio"),
-                        vec![
-                            instance("Stdin", Some("stdin"), vec![]),
-                            instance("Stdout", Some("stdout"), vec![]),
-                            instance("Stderr", Some("stderr"), vec![]),
-                        ],
-                    ),
+                    stdio::child(&model.send_port),
                 ],
             ),
         }],
@@ -233,100 +239,23 @@ fn application_program(model: &ApplicationModel) -> Result<Program, Error> {
         host_kinds: Vec::new(),
     };
     for import in &program.imports.clone() {
+        if import.module_url.starts_with("kith:stdio")
+            || import.module_url == "kith:encoding"
+            || import.module_url == "kith:data"
+        {
+            continue;
+        }
         builtin::bind(&mut program, &import.module_url, &import.names)
             .map_err(|error| Error::new(error.to_string()))?;
     }
+    stdio::bind(&mut program)?;
     Ok(program)
-}
-
-/// Coleslaw's ambient Stdio service: one component with stdin, stdout, and
-/// stderr ports. `@Log` / `@Write` / `@Err` / `@ReadLine` are the surface;
-/// the streams underneath are Kith edges the Coleslaw source never names.
-fn stdio_component() -> kith_runtime::ast::Component {
-    component(
-        "Stdio",
-        Vec::new(),
-        vec![
-            port("stdin", "Stdin"),
-            port("stdout", "Stdout"),
-            port("stderr", "Stderr"),
-        ],
-        vec![state(
-            "Ready",
-            true,
-            vec![
-                handler(
-                    &["down"],
-                    p_then(vec![p_eq(json!("Log")), p_var("text", "string")]),
-                    vec![send_to(
-                        "stdout",
-                        seq(vec![
-                            str_lit("Push"),
-                            call(
-                                "utf8_encode",
-                                vec![json!({"kind": "reference", "name": "text"})],
-                            ),
-                        ]),
-                    )],
-                ),
-                handler(
-                    &["down"],
-                    p_then(vec![p_eq(json!("Write")), p_var("text", "string")]),
-                    vec![send_to(
-                        "stdout",
-                        seq(vec![
-                            str_lit("Push"),
-                            call(
-                                "utf8_encode",
-                                vec![json!({"kind": "reference", "name": "text"})],
-                            ),
-                        ]),
-                    )],
-                ),
-                handler(
-                    &["down"],
-                    p_then(vec![p_eq(json!("Err")), p_var("text", "string")]),
-                    vec![send_to(
-                        "stderr",
-                        seq(vec![
-                            str_lit("Push"),
-                            call(
-                                "utf8_encode",
-                                vec![json!({"kind": "reference", "name": "text"})],
-                            ),
-                        ]),
-                    )],
-                ),
-                handler(
-                    &["down"],
-                    p_eq(json!("ReadLine")),
-                    vec![send_to("stdin", seq(vec![str_lit("Pull")]))],
-                ),
-                handler(
-                    &["up"],
-                    p_eq(json!("Pushed")),
-                    vec![lower::send_up(str_lit("Pushed"))],
-                ),
-                handler(
-                    &["up"],
-                    p_then(vec![p_eq(json!("Error")), p_var("reason", "any")]),
-                    vec![lower::send_up(seq(vec![
-                        str_lit("Error"),
-                        json!({"kind": "reference", "name": "reason"}),
-                    ]))],
-                ),
-            ],
-        )],
-    )
 }
 
 fn application_component(model: &ApplicationModel) -> kith_runtime::ast::Component {
     let start = model.start_state.as_str();
-    let log_command = if model.append_newline {
-        "Log"
-    } else {
-        "Write"
-    };
+    let port_name = model.send_port.as_str();
+    let command = model.send_command.as_str();
     component(
         &model.application,
         vec![
@@ -334,7 +263,10 @@ fn application_component(model: &ApplicationModel) -> kith_runtime::ast::Compone
             field("greeting", None),
             field("ready", Some(bool_lit(false))),
         ],
-        vec![port("proc", "Process"), port("stdio", "Stdio")],
+        vec![
+            port("proc", "Process"),
+            port(port_name, stdio::KIND),
+        ],
         vec![
             state(
                 "Start",
@@ -370,9 +302,9 @@ fn application_component(model: &ApplicationModel) -> kith_runtime::ast::Compone
                         vec![
                             assign("greeting", json!({"kind": "reference", "name": "greeting"})),
                             send_to(
-                                "stdio",
+                                port_name,
                                 seq(vec![
-                                    str_lit(log_command),
+                                    str_lit(command),
                                     json!({"kind": "reference", "name": "greeting"}),
                                 ]),
                             ),
@@ -409,7 +341,7 @@ fn application_component(model: &ApplicationModel) -> kith_runtime::ast::Compone
                         &["up"],
                         p_then(vec![p_eq(json!("Error")), p_var("reason", "any")]),
                         vec![
-                            lower::expr(call("print", vec![str_lit("stdio write failed\n")])),
+                            lower::expr(call("print", vec![str_lit("service send failed\n")])),
                             send_to("proc", seq(vec![sym("Exit"), lower::num(1.0)])),
                             goto("Stopped"),
                         ],
@@ -469,11 +401,7 @@ pub fn select_message(module: &Json, argv: &[String]) -> Result<Json, Error> {
     if let Some(punctuation) = bindings.get("punctuation") {
         bindings.insert("mark".into(), Json::String(mark_for(punctuation).into()));
     }
-    let greeting = apply_format(
-        &model.format_template,
-        &Json::Object(bindings),
-        model.append_newline,
-    );
+    let greeting = apply_format(&model.format_template, &Json::Object(bindings));
     Ok(json!([model.start_state, greeting]))
 }
 
@@ -598,7 +526,7 @@ fn mark_for(value: &Json) -> &'static str {
     }
 }
 
-fn apply_format(template: &Json, values: &Json, append_newline: bool) -> String {
+fn apply_format(template: &Json, values: &Json) -> String {
     let mut out = String::new();
     if let Some(parts) = template.get("values").and_then(Json::as_array) {
         for part in parts {
@@ -611,9 +539,6 @@ fn apply_format(template: &Json, values: &Json, append_newline: bool) -> String 
         }
     } else if let Some(text) = string_literal(template) {
         out = text;
-    }
-    if append_newline && !out.ends_with('\n') {
-        out.push('\n');
     }
     out
 }

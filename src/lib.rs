@@ -10,6 +10,7 @@ pub mod execute;
 pub mod interpret;
 pub mod lower;
 pub mod parse;
+pub mod stdio;
 
 pub use check::{check_file, check_source};
 pub use config::{resolve_config, Input, Resolved};
