@@ -11,6 +11,7 @@ lowered counter scene.
 - [Commands](./compiler/001-commands.requirement.md)
 - [Send and field checks](./compiler/002-send-and-fields.requirement.md)
 - [Counter scene](./compiler/003-counter-scene.requirement.md)
+- [Hello scene](./compiler/004-hello-scene.requirement.md)
 
 ## Application shell
 

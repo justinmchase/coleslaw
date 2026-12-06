@@ -292,16 +292,15 @@ wherever it can.
 - Coleslaw's grammar MUST be a Uffda language, declaring the `.clsw` extension,
   so Uffda's tools can find and parse Coleslaw source.
 - Compiling a program MUST parse each source file with the embedded grammar
-  and check the domain rules. `compile` of
-  `examples/domain/counter-runtime.clsw` writes a versioned artifact of its
-  lowered Kith scene. A program outside that scene MUST fail with a diagnostic
-  naming the step and MUST NOT write an artifact.
+  and check the domain rules, then write a versioned **Coleslaw AST** artifact.
+  `compile` MUST NOT lower that AST to Kith.
 - An import of one Coleslaw file from another MUST resolve to the imported
-  file's declarations. Source is never parsed again when a program runs.
-- `run` MUST build one Kith scene for the selected mode and let Kith dispatch
-  it. `run` of the counter program dispatches that scene. `run` of a program
-  outside that scene MUST fail with a diagnostic naming the step and MUST NOT
-  dispatch. The runtime MUST NOT interpret syntax trees on its own.
+  file's declarations. Source is never parsed again when a program runs from an
+  artifact.
+- `run` MUST load a Coleslaw AST, interpret it into a Kith scene, and let Kith
+  dispatch that scene. Interpretation is generic over declaration shape. A
+  module that cannot be interpreted MUST fail with a diagnostic naming the step
+  and MUST NOT dispatch.
 - Compiled artifacts are build outputs: never edited, never committed, and
   always reproducible from the source.
 

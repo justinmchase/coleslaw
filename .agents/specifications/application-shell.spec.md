@@ -158,21 +158,23 @@ capitals.
 - `cslw parse` MUST return a syntax AST without application construction.
 - `cslw check` MUST resolve and validate an application without starting host
   drivers or running turns.
-- `cslw compile` writes a versioned artifact only after the application has been
-  lowered to a Kith scene. Until the hello-world Job application is runnable,
-  the compiler continues to lower `examples/domain/counter-runtime.clsw` and
-  MUST fail other programs with
-  `this program is outside the lowered counter scene`. Once hello-world lands,
-  `compile` / `run` MUST also accept `examples/hello/hello.clsw` under the
-  Application argv rules above.
-- `cslw run` builds one Kith scene for the selected mode and lets Kith dispatch
-  it. `run` of a supported application MUST dispatch that scene. `run` of an
-  unsupported program MUST fail with the diagnostic above and MUST NOT
-  dispatch. `run` of an artifact loads the embedded scene and MUST NOT parse
-  the `.clsw` source again. An artifact whose `version` is not this compiler's
-  version MUST be rejected as an incompatible artifact version. An artifact
-  dependency marked not present MUST be rejected as a stale dependency.
-  Neither rejection executes the artifact.
+- `cslw compile` MUST parse and check the source, then write a versioned
+  **Coleslaw AST** artifact (the checked module). It MUST NOT lower or
+  interpret that AST into a Kith scene, and MUST NOT embed a Kith program in
+  the artifact.
+- `cslw run` MUST load a Coleslaw AST (from source via check, or from an
+  artifact), **interpret** that AST into a Kith component/scene AST, then
+  execute that Kith AST. Interpretation is by declaration shape
+  (`application` or legacy `program`), not by sample file name. `run` of an
+  `application` MUST apply the Application argv rules above. The hello-world
+  sample MUST print its greeting through the standard `Stdio` service
+  (`send to stdio @Log …`). A module that cannot be interpreted MUST fail
+  with a diagnostic naming the step and MUST NOT dispatch.
+- `run` of an artifact MUST load the embedded Coleslaw module and MUST NOT
+  parse the `.clsw` source again. An artifact whose `version` is not this
+  compiler's version MUST be rejected as an incompatible artifact version. An
+  artifact dependency marked not present MUST be rejected as a stale
+  dependency. Neither rejection executes the artifact.
 - Invalid source, imports, settings, descriptors, and execution failures MUST
   produce diagnostics and a nonzero process exit. A supported empty result
   MUST NOT be used as a fallback for unsupported behavior.

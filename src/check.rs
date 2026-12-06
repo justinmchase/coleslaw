@@ -46,6 +46,12 @@ fn load_module(path: &Path, visiting: &mut Vec<PathBuf>) -> Result<Json, Error> 
                 format!("Host adapters must not be TypeScript modules ({specifier})"),
             )));
         }
+        if specifier.starts_with("kith:") {
+            // Host / Kith built-in modules (for example kith:process). Names
+            // are ambient for check; interpretation binds them through Kith.
+            // Coleslaw Stdio is ambient and MUST NOT be imported as kith:stdio.
+            continue;
+        }
         if specifier.contains(':') && !specifier.starts_with('.') {
             return Err(Error::new(located(
                 import,

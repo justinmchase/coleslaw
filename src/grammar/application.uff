@@ -27,6 +27,115 @@ rule QuotedString =
   -> (join (flat a) "")
 ;
 
+# Registry `@Name` on Coleslaw's TokenizerNoWhitespace stream. Uffda's Expression
+# wraps SymbolLiteral in Token<>, which expects a character subject; after the
+# module tokenizer, `@` and the name are already separate string tokens.
+rule SymbolExpression =
+  "@"
+  n:Identifier
+  -> { kind: "symbol", name: n }
+;
+
+rule ColeslawExpression =
+  | SymbolExpression
+  | Expression
+;
+
+rule AttributeArgument = e:ColeslawExpression -> e;
+
+# Uffda's ImportModuleSpecifier accepts only relative, `@`, and `jsr:` paths.
+# Coleslaw may import other Kith host modules (process, encoding, …).
+# Stdio is a Coleslaw standard service and MUST NOT be imported as kith:stdio.
+# After TokenizerNoWhitespace every token is a string, so `Identifier*` would
+# also consume `;`. List names with an explicit terminator instead.
+rule HostModulePath =
+  "kith"
+  ":"
+  a:Identifier
+  -> (join ["kith:" a] "")
+;
+
+rule HostImportName =
+  not ";"
+  not "\""
+  n:string
+  -> n
+;
+
+rule HostImportNames =
+  n:HostImportName
+  r:HostImportName*
+  ";"
+  -> (flat [n r])
+;
+
+rule HostImportDeclaration =
+  "import"
+  "\""
+  m:HostModulePath
+  "\""
+  names:HostImportNames
+  -> {
+    kind: "import",
+    moduleUrl: m,
+    names: names
+  }
+;
+
+# Ordinary `[Name "hello"]`. Arg uses a dedicated form because of `|`.
+rule Attribute =
+  "[" n:Identifier a:AttributeArgument* "]"
+  -> { kind: "attribute", name: n, args: a }
+;
+
+rule ArgFlag =
+  f:QuotedString
+  -> f
+;
+
+rule MoreArgFlag =
+  "|"
+  n:ArgFlag
+  -> n
+;
+
+rule ArgFlagList =
+  f:ArgFlag
+  r:MoreArgFlag*
+  -> (flat [f r])
+;
+
+rule ArgOptional =
+  "@"
+  "Optional"
+  -> true
+;
+
+rule ArgAttribute =
+  "["
+  "Arg"
+  o:ArgOptional?
+  flags:ArgFlagList
+  "]"
+  -> {
+    kind: "attribute",
+    name: "Arg",
+    optional: (coalesce o false),
+    flags: flags,
+    args: []
+  }
+;
+
+rule OneAttribute =
+  | ArgAttribute
+  | Attribute
+;
+
+rule AttributeList =
+  a:OneAttribute+
+  -> a
+;
+
 rule Setting =
   s:("secret" -> true)?
   n:Identifier
@@ -65,13 +174,67 @@ rule ConfigDeclaration =
   -> { kind: "config", name: n, settings: m }
 ;
 
+# Coleslaw shape helper: case-insensitive match of a nested pattern (stdlib, not
+# Uffda). Nested `@Name` is a brand/symbol pattern; projections use Expression
+# so registry symbols are legal results (Uffda Pattern's projection tail does not
+# accept `@` in the embedded grammar Coleslaw ships).
+rule BrandPattern =
+  "@"
+  n:Identifier
+  -> { kind: "brand", symbol: n }
+;
+
+rule InsensitivePattern =
+  "Insensitive"
+  "<"
+  p:BrandPattern
+  ">"
+  -> { kind: "insensitive", pattern: p }
+;
+
+rule ShapePrimary =
+  | InsensitivePattern
+  | BrandPattern
+  | ("(" p:Pattern ")" -> p)
+  | Pattern
+;
+
+rule ShapeProjection =
+  p:ShapePrimary
+  "-"
+  ">"
+  e:ColeslawExpression
+  -> { kind: "projection", pattern: p, expression: e }
+;
+
+rule ShapeArm =
+  | ShapeProjection
+  | ShapePrimary
+;
+
+rule ShapeAlt =
+  "|"
+  a:ShapeArm
+  -> a
+;
+
+rule ShapeOrBody =
+  first:ShapeAlt
+  rest:ShapeAlt*
+  -> { kind: "or", patterns: (flat [first rest]) }
+;
+
+rule ShapeBody =
+  | ShapeOrBody
+  | ShapeProjection
+  | ShapePrimary
+;
+
 rule ShapeDeclaration =
   "shape"
   n:Identifier
   "="
-  "("
-  p:Pattern
-  ")"
+  p:ShapeBody
   ";"
   -> { kind: "shape", name: n, pattern: p }
 ;
@@ -158,7 +321,8 @@ rule ModeDeclaration =
     name: n,
     parameters: (coalesce p []),
     modeKind: k,
-    sections: s
+    sections: s,
+    attributes: []
   }
 ;
 
@@ -186,9 +350,46 @@ rule AdditionalModeParameter =
 ;
 
 rule ExportedMode =
+  a:AttributeList?
   "export"
-  d:ModeDeclaration
-  -> (pack { kind: "export", name: d.name } d)
+  "mode"
+  n:Identifier
+  p:ModeParameters?
+  ":"
+  k:ModeKind
+  "{"
+  s:CompositionSection*
+  "}"
+  -> (pack
+      { kind: "export", name: n }
+      {
+        kind: "mode",
+        name: n,
+        parameters: (coalesce p []),
+        modeKind: k,
+        sections: s,
+        attributes: (coalesce a [])
+      })
+;
+
+rule AttributedMode =
+  a:AttributeList
+  "mode"
+  n:Identifier
+  p:ModeParameters?
+  ":"
+  k:ModeKind
+  "{"
+  s:CompositionSection*
+  "}"
+  -> {
+    kind: "mode",
+    name: n,
+    parameters: (coalesce p []),
+    modeKind: k,
+    sections: s,
+    attributes: a
+  }
 ;
 
 rule ConfigBinding =
@@ -264,21 +465,155 @@ rule ExportedProgram =
   -> (pack { kind: "export", name: d.name } d)
 ;
 
+rule FieldPattern =
+  | ("(" p:Pattern ")" -> p)
+  | (p:Pattern -> p)
+;
+
+rule JobField =
+  a:AttributeList?
+  "field"
+  n:Identifier
+  ":"
+  p:FieldPattern
+  d:("=" e:ColeslawExpression -> e)?
+  ";"
+  -> {
+    kind: "field",
+    name: n,
+    pattern: p,
+    init: (coalesce d null),
+    attributes: (coalesce a [])
+  }
+;
+
+# Job start-state body for the hello slice: send a message to a bound service
+# port (Stdio). General job statement lowering comes later; interpret
+# recognizes Greet and performs the prescribed Stdio @Log.
+rule JobSend =
+  "send"
+  "to"
+  p:Identifier
+  head:ColeslawExpression
+  rest:ColeslawExpression*
+  ";"
+  -> {
+    kind: "sendTo",
+    port: p,
+    message: (flat [head rest])
+  }
+;
+
+rule JobStateMember =
+  | JobSend
+;
+
+rule JobState =
+  s:("start" -> true)?
+  "state"
+  n:Identifier
+  "{"
+  b:JobStateMember*
+  "}"
+  -> {
+    kind: "state",
+    name: n,
+    start: (coalesce s false),
+    body: b
+  }
+;
+
+rule JobDeclaration =
+  a:AttributeList?
+  "job"
+  n:Identifier
+  "{"
+  f:JobField*
+  t:JobState*
+  "}"
+  -> {
+    kind: "job",
+    name: n,
+    fields: f,
+    states: t,
+    attributes: (coalesce a [])
+  }
+;
+
+rule ExportedJob =
+  a:AttributeList?
+  "export"
+  "job"
+  n:Identifier
+  "{"
+  f:JobField*
+  t:JobState*
+  "}"
+  -> (pack
+      { kind: "export", name: n }
+      {
+        kind: "job",
+        name: n,
+        fields: f,
+        states: t,
+        attributes: (coalesce a [])
+      })
+;
+
+rule ModeRef =
+  n:NamePath
+  ";"
+  -> { kind: "modeRef", mode: n }
+;
+
+rule ApplicationModes =
+  "modes"
+  "{"
+  m:ModeRef*
+  "}"
+  -> m
+;
+
+rule ApplicationDeclaration =
+  "application"
+  n:Identifier
+  "{"
+  m:ApplicationModes
+  "}"
+  -> {
+    kind: "application",
+    name: n,
+    modes: m
+  }
+;
+
+rule ExportedApplication =
+  "export"
+  d:ApplicationDeclaration
+  -> (pack { kind: "export", name: d.name } d)
+;
+
 rule ModuleDeclaration =
   | ExportedShape
+  | HostImportDeclaration
   | ImportDeclarationSyntax
   | ExportDeclarationSyntax
   | ExportedConfig
   | ExportedMode
   | ExportedProgram
+  | ExportedApplication
+  | ExportedJob
   | ExportedContext
   | ExportedAggregate
   | ExportedManager
   | ExportedController
   | ConfigDeclaration
   | ShapeDeclaration
+  | AttributedMode
   | ModeDeclaration
   | ProgramDeclaration
+  | ApplicationDeclaration
+  | JobDeclaration
   | ContextDeclaration
   | AggregateDeclaration
   | ManagerDeclaration

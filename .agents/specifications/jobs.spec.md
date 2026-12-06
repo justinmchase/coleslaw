@@ -49,10 +49,20 @@ mode have sliced mode and job names off argv (see
 - A job argument MUST be a `field` with a shape and an optional default. Field
   patterns MUST NOT require wrapping parentheses: `name: string = "World";` is
   the form; `name: (string) = "World";` MUST NOT be required.
-- Each argument field MUST carry an `[Arg …]` attribute. The Arg decorator's
-  metadata names the CLI flags that fill the field (long and optional short),
-  and whether the argument is optional. Example:
-  `[Arg @Optional "name" | "n"] field name: string = "World";`
+- Each argument field MUST carry an `[Arg …]` attribute. The Arg decorator is
+  metadata only (it does not change the field's shape). Its grammar is:
+
+  ```text
+  [Arg (@Optional)? "long" (| "short")* ]
+  ```
+
+  - `@Optional` marks the argument optional. Without it, and without a field
+    default, the argument is required.
+  - The first quoted string is the long flag name (`--name`). Further
+    `| "x"` arms are short flags (`-n`). Short flags MUST be a single character
+    when used with a leading `-`.
+  - Example:
+    `[Arg @Optional "name" | "n"] field name: string = "World";`
 - An argument MAY give a default on the field. An argument marked `@Optional`
   without a default MAY be absent. An argument with neither `@Optional` nor a
   default is required.
@@ -176,8 +186,21 @@ job ends. It is never stored.
 - Each state that is not final MUST perform exactly one step when the machine
   enters it:
   - invoke an operation of a manager (see [managers](./managers.spec.md));
-  - or send a message to an imported service (for example Stdio);
+  - or send a message to a service (for example the standard `Stdio`
+    component);
   - or none, to choose the next state from the variables alone.
+- The hello-world `Greet` start state MUST send Stdio:
+
+  ```text
+  send to stdio @Log "Hello {name}{mark}";
+  ```
+
+  where `mark` is `!` for `@Exclamation`, `?` for `@Question`, and `!?` for
+  `@ExclamationQuestion`. `@Log` writes the text plus a newline. The string
+  uses Uffda string-pattern interpolation (`{name}`, `{mark}`), not `format`
+  with `{0}`. Text is the normal encoding: the Coleslaw source MUST NOT call
+  `utf8_encode` and MUST NOT import `kith:stdio`. The expression that builds
+  the text is pure; only the send performs I/O.
 - A step's arguments MUST be computed by expressions from the job's arguments
   and the variables.
 - A step's result is the operation's result: completed with its value, refused,

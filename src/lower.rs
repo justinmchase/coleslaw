@@ -1,5 +1,6 @@
-//! Lower `examples/domain/counter-runtime.clsw` to one Kith scene.
+//! Interpret a legacy `program` Coleslaw AST (the counter scene) into Kith.
 //!
+//! Called from [`crate::interpret`] when the module declares a `program`.
 //! The scene asks Process for argv and env, Clock for one instant per save
 //! attempt, Store for the current document, and Server for the one route.
 //! It does not construct Timer and it does not call `(id)`.
@@ -13,12 +14,19 @@ use kith_runtime::ast::{
 use kith_runtime::builtin;
 use serde_json::{json, Value as Json};
 
-pub const OUTSIDE: &str = "this program is outside the lowered counter scene";
+pub const OUTSIDE: &str = "this program is outside the interpreted Coleslaw scene";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PreparedKind {
+    Counter,
+    Application,
+}
 
 pub struct Prepared {
     pub program: Program,
     pub http_port: String,
     pub body: Vec<BodyField>,
+    pub kind: PreparedKind,
 }
 
 pub struct BodyField {
@@ -54,7 +62,8 @@ struct Model {
     body: Vec<BodyField>,
 }
 
-pub fn prepare(module: &Json) -> Result<Prepared, Error> {
+/// Interpret a legacy `program` declaration into the counter Kith scene.
+pub fn prepare_program(module: &Json) -> Result<Prepared, Error> {
     let model = model(module)?;
     let http_port = model.http_port.clone();
     let body = model
@@ -69,6 +78,7 @@ pub fn prepare(module: &Json) -> Result<Prepared, Error> {
         program: program(&model)?,
         http_port,
         body,
+        kind: PreparedKind::Counter,
     })
 }
 
@@ -1486,7 +1496,7 @@ fn text<'a>(value: &'a Json, key: &str) -> Option<&'a str> {
     value.get(key).and_then(Json::as_str)
 }
 
-fn import(module_url: &str, names: &[&str]) -> Import {
+pub(crate) fn import(module_url: &str, names: &[&str]) -> Import {
     Import {
         kind: "import".into(),
         module_url: module_url.into(),
@@ -1494,7 +1504,12 @@ fn import(module_url: &str, names: &[&str]) -> Import {
     }
 }
 
-fn component(name: &str, fields: Vec<Field>, ports: Vec<Port>, states: Vec<State>) -> Component {
+pub(crate) fn component(
+    name: &str,
+    fields: Vec<Field>,
+    ports: Vec<Port>,
+    states: Vec<State>,
+) -> Component {
     Component {
         kind: "component".into(),
         name: name.into(),
@@ -1507,7 +1522,7 @@ fn component(name: &str, fields: Vec<Field>, ports: Vec<Port>, states: Vec<State
     }
 }
 
-fn field(name: &str, init: Option<Json>) -> Field {
+pub(crate) fn field(name: &str, init: Option<Json>) -> Field {
     Field {
         kind: "field".into(),
         name: name.into(),
@@ -1521,7 +1536,7 @@ fn field_named(name: &str) -> Field {
     field(name, None)
 }
 
-fn port(name: &str, component: &str) -> Port {
+pub(crate) fn port(name: &str, component: &str) -> Port {
     Port {
         kind: "port".into(),
         name: name.into(),
@@ -1529,7 +1544,7 @@ fn port(name: &str, component: &str) -> Port {
     }
 }
 
-fn state(name: &str, start: bool, handlers: Vec<Handler>) -> State {
+pub(crate) fn state(name: &str, start: bool, handlers: Vec<Handler>) -> State {
     State {
         kind: "state".into(),
         name: name.into(),
@@ -1539,7 +1554,7 @@ fn state(name: &str, start: bool, handlers: Vec<Handler>) -> State {
     }
 }
 
-fn handler(route: &[&str], pattern: Json, body: Vec<Statement>) -> Handler {
+pub(crate) fn handler(route: &[&str], pattern: Json, body: Vec<Statement>) -> Handler {
     Handler {
         kind: "handler".into(),
         pattern,
@@ -1549,7 +1564,7 @@ fn handler(route: &[&str], pattern: Json, body: Vec<Statement>) -> Handler {
     }
 }
 
-fn instance(component: &str, key: Option<&str>, children: Vec<Instance>) -> Instance {
+pub(crate) fn instance(component: &str, key: Option<&str>, children: Vec<Instance>) -> Instance {
     Instance {
         kind: "instance".into(),
         component: component.into(),
@@ -1561,21 +1576,21 @@ fn instance(component: &str, key: Option<&str>, children: Vec<Instance>) -> Inst
     }
 }
 
-fn assign(field: &str, expression: Json) -> Statement {
+pub(crate) fn assign(field: &str, expression: Json) -> Statement {
     Statement::Assign {
         field: field.into(),
         expression,
     }
 }
 
-fn send_up(message: Json) -> Statement {
+pub(crate) fn send_up(message: Json) -> Statement {
     Statement::SendUp {
         message,
         after: None,
     }
 }
 
-fn send_to(port: &str, message: Json) -> Statement {
+pub(crate) fn send_to(port: &str, message: Json) -> Statement {
     Statement::SendTo {
         port: port.into(),
         message,
@@ -1583,36 +1598,36 @@ fn send_to(port: &str, message: Json) -> Statement {
     }
 }
 
-fn send_self(message: Json) -> Statement {
+pub(crate) fn send_self(message: Json) -> Statement {
     Statement::Send {
         message,
         after: None,
     }
 }
 
-fn expr(expression: Json) -> Statement {
+pub(crate) fn expr(expression: Json) -> Statement {
     Statement::Expr { expression }
 }
 
-fn goto(state: &str) -> Statement {
+pub(crate) fn goto(state: &str) -> Statement {
     Statement::Goto {
         state: state.into(),
     }
 }
 
-fn sym(name: &str) -> Json {
+pub(crate) fn sym(name: &str) -> Json {
     json!({"kind": "symbol", "name": name})
 }
 
-fn str_lit(value: &str) -> Json {
+pub(crate) fn str_lit(value: &str) -> Json {
     json!({"kind": "string", "values": [value]})
 }
 
-fn num(value: f64) -> Json {
+pub(crate) fn num(value: f64) -> Json {
     json!({"kind": "number", "value": value})
 }
 
-fn bool_lit(value: bool) -> Json {
+pub(crate) fn bool_lit(value: bool) -> Json {
     json!({"kind": "boolean", "value": value})
 }
 
@@ -1628,7 +1643,7 @@ fn member(name: &str, expression: Json) -> Json {
     json!({"kind": "member", "name": name, "expression": expression})
 }
 
-fn call(name: &str, args: Vec<Json>) -> Json {
+pub(crate) fn call(name: &str, args: Vec<Json>) -> Json {
     json!({
         "kind": "invocation",
         "expression": {"kind": "reference", "name": name},
@@ -1636,7 +1651,7 @@ fn call(name: &str, args: Vec<Json>) -> Json {
     })
 }
 
-fn seq(items: Vec<Json>) -> Json {
+pub(crate) fn seq(items: Vec<Json>) -> Json {
     json!({"kind": "sequence", "items": items})
 }
 
@@ -1660,15 +1675,15 @@ fn arr(items: Vec<Json>) -> Json {
     })
 }
 
-fn p_then(patterns: Vec<Json>) -> Json {
+pub(crate) fn p_then(patterns: Vec<Json>) -> Json {
     json!({"kind": "then", "patterns": patterns})
 }
 
-fn p_eq(value: Json) -> Json {
+pub(crate) fn p_eq(value: Json) -> Json {
     json!({"kind": "equal", "value": {"kind": "value.literal", "value": value}})
 }
 
-fn p_var(name: &str, type_name: &str) -> Json {
+pub(crate) fn p_var(name: &str, type_name: &str) -> Json {
     let pattern = if type_name == "any" {
         json!({"kind": "any"})
     } else {
@@ -1681,7 +1696,7 @@ fn p_var_pat(name: &str, pattern: Json) -> Json {
     json!({"kind": "variable", "name": name, "pattern": pattern})
 }
 
-fn p_sym(name: &str) -> Json {
+pub(crate) fn p_sym(name: &str) -> Json {
     json!({"kind": "symbol", "name": name})
 }
 
@@ -1689,6 +1704,6 @@ fn p_re(source: &str) -> Json {
     json!({"kind": "regexp", "pattern": source})
 }
 
-fn p_any() -> Json {
+pub(crate) fn p_any() -> Json {
     json!({"kind": "any"})
 }

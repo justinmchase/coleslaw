@@ -1,13 +1,13 @@
-//! Dispatch the lowered counter scene.
+//! Execute an interpreted Kith program.
 //!
-//! Config is resolved from the argv and env Process already returned. JSON
-//! request bodies are parsed here because `(json)` serializes and neither
-//! Kith nor Uffda parses JSON. The scene still decides the response.
+//! Argv / config selection is resolved from the Process replies. JSON request
+//! bodies for the counter scene are parsed here because `(json)` serializes and
+//! neither Kith nor Uffda parses JSON. The scene still decides the response.
 
 use crate::config::{resolve_config, Input};
 use crate::error::Error;
-use crate::lower::{prepare, BodyField, Prepared};
-use kith_runtime::ast::Program;
+use crate::interpret;
+use crate::lower::{BodyField, Prepared, PreparedKind};
 use kith_runtime::doc;
 use kith_runtime::interpreter::World;
 use serde_json::{json, Value as Json};
@@ -19,19 +19,26 @@ pub struct Execution {
 }
 
 pub fn execute(
-    program: Program,
+    prepared: Prepared,
     module: &Json,
     arguments: Vec<String>,
     environment: Vec<(String, String)>,
 ) -> Result<Execution, Error> {
-    let prepared = prepare(module)?;
-    let mut world = World::live(program).map_err(|error| Error::new(error.to_string()))?;
+    let mut world =
+        World::live(prepared.program.clone()).map_err(|error| Error::new(error.to_string()))?;
     let pairs = environment
         .iter()
         .map(|(key, value)| (key.as_str(), value.as_str()))
         .collect::<Vec<_>>();
     world.replace_process(arguments, &pairs);
     let code = finish(&mut world, module, &prepared)?;
+    // Application jobs write through Coleslaw Stdio (real process stdout).
+    if prepared.kind == PreparedKind::Application {
+        return Ok(Execution {
+            text: String::new(),
+            code,
+        });
+    }
     let text = doc::encode(&world.result_document()).unwrap_or_default();
     Ok(Execution {
         text: if text.is_empty() {
@@ -82,12 +89,33 @@ fn finish(world: &mut World, module: &Json, prepared: &Prepared) -> Result<u8, E
 
 fn feed(world: &mut World, module: &Json, prepared: &Prepared) -> Result<bool, Error> {
     let root = world.root_id();
+    if prepared.kind == PreparedKind::Application && world.state(root) == Some("Select") {
+        let argv = world
+            .field(root, "argv")
+            .and_then(Json::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(Json::as_str)
+                    .map(str::to_string)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let message = interpret::select_message(module, &argv)?;
+        world
+            .send(root, message)
+            .map_err(|error| Error::new(error.to_string()))?;
+        return Ok(true);
+    }
     if world.state(root) == Some("Config") {
         let message = config_message(world, module)?;
         world
             .send(root, message)
             .map_err(|error| Error::new(error.to_string()))?;
         return Ok(true);
+    }
+    if prepared.kind != PreparedKind::Counter || prepared.http_port.is_empty() {
+        return Ok(false);
     }
     let Some(http) = world.child(root, &prepared.http_port) else {
         return Ok(false);
@@ -122,6 +150,9 @@ fn feed(world: &mut World, module: &Json, prepared: &Prepared) -> Result<bool, E
 /// body bytes that arrived in that same read. Wait briefly and pull again
 /// until `Content-Length` bytes are in hand. This is not the Timer component.
 fn drive_read(world: &mut World, prepared: &Prepared) -> Result<bool, Error> {
+    if prepared.kind != PreparedKind::Counter || prepared.http_port.is_empty() {
+        return Ok(false);
+    }
     let Some(http) = world.child(world.root_id(), &prepared.http_port) else {
         return Ok(false);
     };

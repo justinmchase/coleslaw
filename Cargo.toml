@@ -3,7 +3,7 @@ name = "cslw"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "Coleslaw compiler: parse, check, and run the counter program on Uffda and Kith"
+description = "Coleslaw compiler: parse, check, and run counter and hello programs on Uffda and Kith"
 repository = "https://github.com/justinmchase/coleslaw"
 publish = false
 

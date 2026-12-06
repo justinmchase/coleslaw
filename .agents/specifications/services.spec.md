@@ -12,6 +12,32 @@ The key words MUST, MUST NOT, SHOULD, SHOULD NOT, and MAY are to be interpreted
 as described in RFC 2119 and RFC 8174 when, and only when, they appear in all
 capitals.
 
+## Stdio packaging
+
+Process standard streams are Coleslaw's standard `Stdio` service: the full
+service triplet (contract, component, and mock). It is ambient in the language.
+Programs MUST NOT import `kith:stdio` (or `Stdout` / `Stdin` / `Stderr` from
+Kith) for this edge.
+
+- The service is named `Stdio`. One component exposes separate ports for
+  stdin, stdout, and stderr. Job modes bind it in a `services` section, for
+  example `Stdio stdio;`, and jobs send to that binding.
+- Jobs write and read with:
+
+  ```text
+  send to stdio @Log "hi";
+  send to stdio @Err "whoops";
+  send to stdio @ReadLine;
+  ```
+
+  `@Log` writes the text plus a newline on stdout. `@Write` writes the text
+  on stdout without a newline. `@Err` writes the text plus a newline on
+  stderr. `@ReadLine` reads a line from stdin. Text is the normal encoding;
+  Coleslaw source MUST NOT call `utf8_encode` for these sends. Expressions
+  MUST NOT touch stdio.
+- The mock of the triplet stands in for `Stdio` under test. The live
+  component is what `cslw run` binds for a Job mode.
+
 ## Declaring a service
 
 - A service declaration MUST name the service and declare its operations.
