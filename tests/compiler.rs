@@ -1,4 +1,7 @@
-use cslw::{check_source, parse_source, resolve_config, Input, OUTSIDE};
+use cslw::{
+    check_source, embedded_declaration_urls, embedded_entry_url, parse_source, resolve_config,
+    Input, OUTSIDE,
+};
 use serde_json::Value as Json;
 use std::fs;
 use std::io::{Read, Write};
@@ -855,6 +858,43 @@ fn req_compiler_004_runs_the_hello_scene() {
         stderr(&bad_job)
     );
     assert!(bad_job_out.contains("unknown job"), "{bad_job_out}");
+}
+
+#[test]
+// req:compiler-005
+fn req_compiler_005_embeds_resolved_grammar_closure() {
+    let entry = embedded_entry_url();
+    assert!(
+        entry.contains("application.uff"),
+        "entry should be the Coleslaw language module: {entry}"
+    );
+    let urls: Vec<_> = embedded_declaration_urls().collect();
+    assert!(
+        urls.len() > 2,
+        "resolved closure should include dependency modules, got {}",
+        urls.len()
+    );
+    assert!(
+        urls.iter().any(|url| url.contains("application.uff")),
+        "{urls:?}"
+    );
+    assert!(
+        urls.iter()
+            .any(|url| url.starts_with("jsr:") || url.starts_with("https://")),
+        "closure should include dependency module URLs: {urls:?}"
+    );
+
+    let dir = temp("embedded-grammar");
+    fs::write(
+        dir.join("hello.clsw"),
+        include_str!("../examples/hello/hello.clsw"),
+    )
+    .unwrap();
+    let parsed = run_in(&dir, &["parse", "hello.clsw"]);
+    assert!(parsed.status.success(), "{}", stderr(&parsed));
+    let ran = run_in(&dir, &["run", "hello.clsw", "job", "hello"]);
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "Hello World!\n");
 }
 
 struct Response {

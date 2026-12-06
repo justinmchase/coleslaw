@@ -207,7 +207,6 @@ version = "0.1.0"
 dependencies = [
  "kith-runtime",
  "serde_json",
- "uffda-build 0.11.0 (git+https://github.com/justinmchase/uffda?rev=bdd9526d9d5de96ecf8125180dfe56fcb4433f9f)",
  "uffda-runtime 0.11.0 (git+https://github.com/justinmchase/uffda?rev=bdd9526d9d5de96ecf8125180dfe56fcb4433f9f)",
  "url",
 ]

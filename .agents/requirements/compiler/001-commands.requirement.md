@@ -14,7 +14,8 @@ spec_ref:
 Preconditions:
 
 - The published `uffda` CLI has compiled `src/grammar/application.uff`.
-- `cslw` embeds that grammar and links `uffda-runtime` and `kith-runtime`.
+- `cslw` embeds that grammar's resolved and linked declaration closure and
+  links `uffda-runtime` and `kith-runtime`.
 
 Expected behavior:
 

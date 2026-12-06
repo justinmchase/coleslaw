@@ -2,16 +2,14 @@ use crate::error::Error;
 use serde_json::Value as Json;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::rc::Rc;
 use uffda_runtime::module::CompiledModuleGraph;
 use uffda_runtime::pattern::MatchKind;
-use uffda_runtime::resolver::packages::{JsrPackages, Lockfile};
-use uffda_runtime::resolver::Resolver;
 use uffda_runtime::runtime::{InputMode, Runtime};
 use url::Url;
 
-include!(concat!(env!("OUT_DIR"), "/languages.rs"));
+pub use crate::embedded_grammar::{embedded_declaration_urls, embedded_entry_url};
 
 struct Language {
     graph: Rc<CompiledModuleGraph>,
@@ -25,6 +23,7 @@ struct ResolvedLanguage {
 
 thread_local! {
     static RESOLVED: RefCell<Option<Result<ResolvedLanguage, String>>> = const { RefCell::new(None) };
+    static COMPILED: RefCell<Option<Result<Language, String>>> = const { RefCell::new(None) };
 }
 
 struct SpanHit {
@@ -224,14 +223,28 @@ pub fn parse_file(path: &Path) -> Result<Json, Error> {
 }
 
 fn language() -> Result<Language, Error> {
-    // Reusing one compiled graph for a second parse can leave `Runtime::run`
-    // yielding forever. Resolution is cached. Each parse compiles its own graph.
-    let resolved = resolved()?;
-    let compiled = CompiledModuleGraph::compile(Rc::clone(&resolved.graph))
-        .map_err(|error| Error::new(error.to_string()))?;
-    Ok(Language {
-        graph: Rc::new(compiled),
-        entry: resolved.entry.clone(),
+    COMPILED.with(|slot| {
+        if slot.borrow().is_none() {
+            let built = match resolved() {
+                Ok(resolved) => match CompiledModuleGraph::compile(Rc::clone(&resolved.graph)) {
+                    Ok(compiled) => Ok(Language {
+                        graph: Rc::new(compiled),
+                        entry: resolved.entry.clone(),
+                    }),
+                    Err(error) => Err(error.to_string()),
+                },
+                Err(error) => Err(error.to_string()),
+            };
+            *slot.borrow_mut() = Some(built);
+        }
+        match slot.borrow().as_ref() {
+            Some(Ok(language)) => Ok(Language {
+                graph: Rc::clone(&language.graph),
+                entry: language.entry.clone(),
+            }),
+            Some(Err(error)) => Err(Error::new(error.clone())),
+            None => Err(Error::new("Coleslaw language failed to compile")),
+        }
     })
 }
 
@@ -251,100 +264,11 @@ fn resolved() -> Result<ResolvedLanguage, Error> {
     })
 }
 
+/// Materialize the build-embedded linked ModuleGraph. No JSR package load,
+/// import map, lockfile, or Resolver::load_graph runs here.
 fn load_resolved() -> Result<ResolvedLanguage, String> {
-    let mut resolver = Resolver::from_cwd().map_err(|error| error.to_string())?;
-    let root = Url::parse("file:///coleslaw/builtin/").map_err(|error| error.to_string())?;
-    if DECLARATIONS.is_empty() {
-        return Err("embedded Coleslaw grammar is missing".into());
-    }
-    for (path, source) in DECLARATIONS {
-        let url = root.join(path).map_err(|error| error.to_string())?;
-        resolver.insert_declaration_codec_source(url, source);
-    }
-    let packages = JsrPackages::standard(lockfile()).map_err(|error| error.to_string())?;
-    resolver.set_packages(packages);
-    resolver
-        .set_import_map(import_map()?)
-        .map_err(|error| error.to_string())?;
-    let path = DECLARATIONS
-        .iter()
-        .map(|(path, _)| *path)
-        .find(|path| path.ends_with("application.uff"))
-        .ok_or_else(|| "embedded Coleslaw language module is missing".to_string())?;
-    let entry = root.join(path).map_err(|error| error.to_string())?;
-    let graph = resolver
-        .load_graph(&entry)
-        .map_err(|error| error.to_string())?;
+    let (graph, entry) = crate::embedded_grammar::load_embedded_graph()?;
     Ok(ResolvedLanguage { graph, entry })
-}
-
-fn lockfile() -> Lockfile {
-    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("uffda.lock");
-    Lockfile::load(manifest).unwrap_or_else(|_| Lockfile::memory())
-}
-
-fn import_map() -> Result<BTreeMap<String, String>, String> {
-    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("uffda.jsonc");
-    let text = std::fs::read_to_string(&manifest).map_err(|error| error.to_string())?;
-    let value: Json = serde_json::from_str(&strip_jsonc(&text))
-        .map_err(|error| format!("uffda.jsonc: {error}"))?;
-    let mut imports = BTreeMap::new();
-    let Some(map) = value.get("imports").and_then(Json::as_object) else {
-        return Err("uffda.jsonc is missing imports".into());
-    };
-    for (name, specifier) in map {
-        let Some(specifier) = specifier.as_str() else {
-            return Err(format!("uffda.jsonc import {name} is not a string"));
-        };
-        imports.insert(name.clone(), specifier.to_string());
-    }
-    Ok(imports)
-}
-
-fn strip_jsonc(text: &str) -> String {
-    let mut out = String::new();
-    let mut chars = text.chars().peekable();
-    let mut in_string = false;
-    while let Some(ch) = chars.next() {
-        if in_string {
-            out.push(ch);
-            if ch == '\\' {
-                if let Some(escaped) = chars.next() {
-                    out.push(escaped);
-                }
-            } else if ch == '"' {
-                in_string = false;
-            }
-            continue;
-        }
-        if ch == '"' {
-            in_string = true;
-            out.push(ch);
-            continue;
-        }
-        if ch == '/' && chars.peek() == Some(&'/') {
-            chars.next();
-            for next in chars.by_ref() {
-                if next == '\n' {
-                    out.push('\n');
-                    break;
-                }
-            }
-            continue;
-        }
-        if ch == '/' && chars.peek() == Some(&'*') {
-            chars.next();
-            while let Some(next) = chars.next() {
-                if next == '*' && chars.peek() == Some(&'/') {
-                    chars.next();
-                    break;
-                }
-            }
-            continue;
-        }
-        out.push(ch);
-    }
-    out
 }
 
 fn collect_spans(

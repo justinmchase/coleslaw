@@ -12,6 +12,7 @@ lowered counter scene.
 - [Send and field checks](./compiler/002-send-and-fields.requirement.md)
 - [Counter scene](./compiler/003-counter-scene.requirement.md)
 - [Hello scene](./compiler/004-hello-scene.requirement.md)
+- [Embedded resolved grammar](./compiler/005-embedded-resolved-grammar.requirement.md)
 
 ## Application shell
 

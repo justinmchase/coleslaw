@@ -21,4 +21,6 @@ uffda-runtime = { git = "https://github.com/justinmchase/uffda", rev = "bdd9526d
 url = "2"
 
 [build-dependencies]
-uffda-build = { git = "https://github.com/justinmchase/uffda", rev = "bdd9526d9d5de96ecf8125180dfe56fcb4433f9f" }
+serde_json = { version = "1", features = ["preserve_order"] }
+uffda-runtime = { git = "https://github.com/justinmchase/uffda", rev = "bdd9526d9d5de96ecf8125180dfe56fcb4433f9f", default-features = false }
+url = "2"

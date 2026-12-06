@@ -31,8 +31,10 @@ and matching. Kith supplies components, scenes, and message dispatch.
 
 - Coleslaw MUST NOT reimplement, vendor, or replace those libraries.
 - The published `uffda` CLI MUST compile the `.uff` grammar. The `cslw` binary
-  MUST embed that compiled grammar. It MUST NOT shell out to `uffda` to parse
-  a `.clsw` file.
+  MUST embed that grammar's **resolved and linked** declaration closure
+  (including dependency modules) so process start does not load packages,
+  read a lockfile, re-resolve imports, or re-link that graph. It MUST NOT
+  shell out to `uffda` to parse a `.clsw` file.
 - Coleslaw MUST NOT depend on Deno, load a TypeScript package, or use a
   TypeScript module as a host factory. It MUST NOT keep a second compiler.
 - A service implementation MUST be a Kith component or a Rust host driver
@@ -291,9 +293,10 @@ wherever it can.
   already claimed by LaTeX classes, VBA class modules, and Apex classes.)
 - Coleslaw's grammar MUST be a Uffda language, declaring the `.clsw` extension,
   so Uffda's tools can find and parse Coleslaw source.
-- Compiling a program MUST parse each source file with the embedded grammar
-  and check the domain rules, then write a versioned **Coleslaw AST** artifact.
-  `compile` MUST NOT lower that AST to Kith.
+- Compiling a program MUST parse each source file with the embedded,
+  already-resolved grammar and check the domain rules, then write a versioned
+  **Coleslaw AST** artifact. `compile` MUST NOT lower that AST to Kith.
+  Process startup MUST NOT pay grammar package load or resolve for that parse.
 - An import of one Coleslaw file from another MUST resolve to the imported
   file's declarations. Source is never parsed again when a program runs from an
   artifact.

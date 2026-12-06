@@ -187,8 +187,10 @@ capitals.
   [the overview](./overview.spec.md#project) states. It MUST NOT depend on
   Deno, a JSR TypeScript package, or a second compiler.
 - Grammar compilation MUST use the published `uffda` CLI. The `cslw` binary
-  embeds that grammar and links the two crates. It MUST NOT reimplement those
-  libraries, vendor them, or shell out to `uffda` to parse a `.clsw` file.
+  embeds that grammar's resolved and linked declaration closure and links the
+  two crates. Parsing MUST NOT load, resolve, or re-link grammar packages at
+  process start. It MUST NOT reimplement those libraries, vendor them, or
+  shell out to `uffda` to parse a `.clsw` file.
 - Missing library behavior MUST be added in Uffda or Kith. It MUST NOT be
   copied into this repository or papered over with a private evaluator.
 - A shell demonstration MAY name a host job that is a Kith component or a Rust
