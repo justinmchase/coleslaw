@@ -903,12 +903,12 @@ fn req_compiler_005_embeds_resolved_grammar_closure() {
 
     let manifest = include_str!("../Cargo.toml");
     assert_eq!(
-        manifest.matches("tag = \"0.11.1\"").count(),
+        manifest.matches("tag = \"0.11.2\"").count(),
         2,
         "{manifest}"
     );
     assert_eq!(
-        manifest.matches("version = \"0.11.1\"").count(),
+        manifest.matches("version = \"0.11.2\"").count(),
         2,
         "{manifest}"
     );
