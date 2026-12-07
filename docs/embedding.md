@@ -19,7 +19,7 @@ Link tables ride along so a later `cslw parse` does not fetch grammar packages.
 
 Do not enable Uffda's `embed-languages` Cargo feature. That feature embeds
 Uffda's product grammars, not Coleslaw's. Uffda git dependencies are pinned to
-tag `0.11.1` and version `0.11.1`. Kith stays on its published pin.
+tag `0.11.2` and version `0.11.2`. Kith stays on its published pin.
 
 ## Coleslaw programs
 

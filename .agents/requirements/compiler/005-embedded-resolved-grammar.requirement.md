@@ -14,11 +14,11 @@ spec_ref:
 
 Preconditions:
 
-- The published `uffda` 0.11.1 CLI has compiled `src/grammar/application.uff`
+- The published `uffda` 0.11.2 CLI has compiled `src/grammar/application.uff`
   and its local modules at crate build time.
 - Build has resolved that grammar's declaration closure, including dependency
   modules, and called `uffda_runtime::embed::rust` on those `.uff.ast` records.
-- Direct Uffda git dependencies pin tag `0.11.1` and version `0.11.1`.
+- Direct Uffda git dependencies pin tag `0.11.2` and version `0.11.2`.
   Uffda's `embed-languages` feature is not enabled.
 
 Expected behavior:

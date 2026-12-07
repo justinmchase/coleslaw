@@ -50,8 +50,8 @@ lockfile, apply the grammar import map, or call `Resolver::load_graph` for
 that closure. Linking the closure is build work. Runtime MAY compile the
 embedded declarations into a `CompiledModuleGraph` when parsing source.
 
-Direct Uffda git dependencies of this crate MUST pin tag `0.11.1` and version
-`0.11.1`.
+Direct Uffda git dependencies of this crate MUST pin tag `0.11.2` and version
+`0.11.2`.
 
 ## Coleslaw embedding
 
