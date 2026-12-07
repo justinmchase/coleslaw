@@ -1,8 +1,10 @@
 # Services
 
 This chapter defines services: capabilities an application imports and does not
-author. A shareable service is a triplet — a contract, a component, and a mock —
-provided outside the application. It covers that import, the two kinds of
+author. A shareable service is conventionally a triplet — a contract, a
+component, and a mock — provided outside the application, as three imported
+names. A service cannot be implemented in Coleslaw. It covers that import, the
+two kinds of
 operation, who may call each, and what happens when an operation fails. Time,
 new identities, and seeded randomness are Kith edges, not services this chapter
 provides. Terms are defined in the [glossary](./glossary.spec.md).
@@ -41,40 +43,71 @@ Kith) for this edge.
 
 ## Importing a service
 
-A shareable service is a triplet. The contract is the in/out protocol. The
-component fulfills that contract. The mock stands in for the component under
-test. Those three are authored outside the application, in a native module or
-in a package built and tested on its own. Application source imports the
-service. It does not author the triplet.
+A shareable service is conventionally a triplet. The contract is the in/out
+protocol. The component fulfills that contract. The mock stands in for the
+component under test. Each of those is its own import. "Triplet" names that
+convention. It is not a checker rule, and a module is not required to export
+a mock.
+
+A service cannot be implemented in Coleslaw. The implementation is native and
+is embedded in the app runtime, as
+[native implementation](#native-implementation) specifies. Application source
+only imports it.
 
 ```text
-import service "specifier" Payments;
+import "./example.cslw" ExampleService ExampleContract ExampleMock;
 ```
 
-- An application MUST import a service with `import service`, one quoted
-  specifier, and exactly one name. That name denotes the whole triplet.
-- The application MUST NOT import the contract, the component, and the mock as
-  separate names. Application source MUST NOT declare `contract`, `component`,
-  or `mock`, and MUST NOT declare a service body: no operations and no
-  technology.
-- A mode binds that imported name in its `services` section, such as
-  `Payments pay;`. The binding names the service. It does not supply a body.
-- `Stdio` is the ambient standard triplet under
+- That import is the ordinary import of separate names. `ExampleService`,
+  `ExampleContract`, and `ExampleMock` are each their own import. Coleslaw
+  MUST NOT add a `service` keyword, MUST NOT give a service a second import
+  form, and MUST NOT treat one imported name as the whole triplet.
+- The specifier of a native service module ends in `.cslw`. That is not a
+  Coleslaw source file (those use `.clsw`). Checking MUST NOT parse a `.cslw`
+  module as Coleslaw, MUST NOT require the file to exist, and MUST NOT require
+  it to export any name, including a mock.
+- A `.clsw` import still follows the ordinary export rules in
+  [modules](./modules.spec.md#imports-and-exports). Each imported name MUST be
+  unique in the importing module.
+- When one import's names include a name ending in `Service` or `Contract` and
+  include no name ending in `Mock`, `cslw check` and `cslw compile` MUST warn
+  and MUST still succeed. The warning is `service_warnings` in `src/check.rs`,
+  printed on the standard error. There is no `cslw lint` command. The warning
+  looks only at the imported names. It MUST NOT fail the command, and it MUST
+  NOT require a mock export to exist.
+- Application source MUST NOT declare `contract`, `component`, or `mock`, and
+  MUST NOT declare a service body: no operations and no technology.
+- A mode binds the imported service name in its `services` section, such as
+  `ExampleService example;`. The binding names the service. It does not supply
+  a body.
+- `Stdio` is the ambient standard service under
   [stdio packaging](#stdio-packaging). An application binds `Stdio` without
-  `import service`. An application MUST NOT import `kith:stdio`, including
-  `import service "kith:stdio" …`.
-- The specifier MUST be a non-empty quoted string. It MUST NOT name a
-  TypeScript module. The imported name MUST be unique in the module, as every
-  imported name is (see [modules](./modules.spec.md#imports-and-exports)).
-- Checking this import MUST NOT require the specifier to resolve to a module
-  export, and MUST NOT require a package to export a contract, a component, or
-  a mock. How a package publishes the triplet is open (see
-  [open questions](#open-questions)).
+  importing it. An application MUST NOT import `kith:stdio`.
+
+## Native implementation
+
+A service cannot be implemented in Coleslaw. The contract, the component, and
+the mock are native and are embedded into the app runtime. The application
+only imports them.
+
+[examples/service/native.rs](../../examples/service/native.rs) is that native
+module for `./example.cslw`. It builds `ExampleContract`, `ExampleService`, and
+`ExampleMock` as Kith values and embeds them on the program the runtime runs.
+[examples/service/app.clsw](../../examples/service/app.clsw) is the application.
+It contains only the import above and a mode binding. It does not contain a
+service body.
+
+- The native module MUST be Rust embedded in the app runtime, the way
+  [Stdio](#stdio-packaging) is embedded, not a `.clsw` file of service-layer
+  code and not a TypeScript module.
+- The application MUST NOT author the contract, the component, or the mock.
+- Embedding the native module MUST NOT require the runtime to parse `.cslw` as
+  Coleslaw, and MUST NOT require a mock export to be present for checking to
+  succeed.
 
 ## The imported contract
 
-The contract belongs to the imported triplet. Application source does not
-declare it.
+The contract is its own imported name. Application source does not declare it.
 
 - The contract names the service's operations.
 - An operation MUST have a name unique within its service, a kind, either query
@@ -133,12 +166,14 @@ effect again for the same event.
 
 ## Implementations
 
-- The component and the mock are the other two parts of the imported triplet.
-  Application source MUST NOT contain either body.
+- The component and the mock are their own imported names. Application source
+  MUST NOT contain either body. Both are native, as
+  [native implementation](#native-implementation) specifies.
 - An implementor MUST be able to provide an implementation of any imported
   service, for any technology, configured from the program's config. That
-  implementation is the triplet's component, or a Rust host driver registered
-  the way Kith's built-ins are. It is not application source.
+  implementation is the native component embedded in the app runtime, or a
+  Rust host driver registered the way Kith's built-ins are. It is not
+  application source, and it is not Coleslaw.
 - Which implementation a process uses MUST be chosen by its config, so the same
   program can use, for example, an in-memory implementation locally and a
   database in production. The mode binds the imported service name. It does not
@@ -199,7 +234,3 @@ match its shape.
 - **Streams and long results.** Whether a query may return a sequence too long
   to hold at once, such as every record in a table, and how a manager consumes
   it.
-- **Service packages.** How a shareable package publishes the triplet, which
-  names it exports, and whether a checker requires the mock beside the
-  contract. The import form does not decide this, and checking MUST NOT invent
-  that rule.

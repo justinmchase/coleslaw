@@ -212,9 +212,11 @@ capitals.
 - **Retry bound**: the greatest number of attempts the runtime makes to handle
   one command that keeps conflicting, set by the `commandAttempts` setting.
 - **Service**: a capability the application imports and does not author, such
-  as sending email or charging a card. A shareable service is a triplet: a
-  contract (the in/out protocol), a component that fulfills it, and a mock.
-  The application imports that triplet as one name. Services are the edge of
+  as sending email or charging a card. A shareable service is conventionally a
+  triplet: a contract (the in/out protocol), a component that fulfills it, and
+  a mock. The application imports those as separate names. The implementation
+  is native and embedded in the app runtime; it is not Coleslaw. Services are
+  the edge of
   the program.
 - **Query**: a service operation that returns information and changes nothing.
   Managers and internal-event reactors may call queries directly;

@@ -219,13 +219,17 @@ of them.
 ## Services from implementors
 
 Coleslaw does not choose an application's technologies, and an application does
-not author service-layer code. A shareable service is a triplet — contract,
-component, and mock — imported as one name (see
-[importing a service](./services.spec.md#importing-a-service)). The triplet is
-written outside the application.
+not author service-layer code. A shareable service is conventionally a triplet
+— contract, component, and mock — imported as separate names (see
+[importing a service](./services.spec.md#importing-a-service)). The
+implementation is native and embedded in the app runtime. It is not written in
+Coleslaw.
 
-- An application MUST import a service with `import service "specifier" Name;`
-  and MUST NOT declare the contract, the component, or the mock.
+- An application MUST import a service with the ordinary import
+  `import "./example.cslw" ExampleService ExampleContract ExampleMock;` and
+  MUST NOT declare the contract, the component, or the mock. Each of those
+  names is its own import. There is no `service` keyword, and one name MUST
+  NOT stand for the whole triplet.
 - The import MUST NOT name a technology.
 - Values crossing a service boundary MUST match the imported contract's
   patterns, in both directions.

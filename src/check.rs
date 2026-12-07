@@ -61,6 +61,11 @@ fn load_module(path: &Path, visiting: &mut Vec<PathBuf>) -> Result<Json, Error> 
                 ),
             )));
         }
+        if native_service_module(specifier) {
+            // A `.cslw` module is native and embedded in the app runtime.
+            // Checking does not parse it and does not require a mock export.
+            continue;
+        }
         let target = path
             .parent()
             .unwrap_or_else(|| Path::new("."))
@@ -109,11 +114,6 @@ fn check_module(module: &Json, name: &str) -> Result<(), Error> {
             )));
         }
     }
-    for import in
-        declarations(module).filter(|declaration| kind(declaration) == Some("serviceImport"))
-    {
-        reject_service_import(import)?;
-    }
     let mut diagnostics = Vec::new();
     if kind(module) != Some("module") {
         diagnostics.push(format!("{name}: expected a module syntax tree"));
@@ -149,18 +149,6 @@ fn check_names(module: &Json, diagnostics: &mut Vec<String>) {
                             format!("{name} is declared more than once"),
                         ));
                     }
-                }
-            }
-            Some("serviceImport") => {
-                let Some(name) = declaration.get("name").and_then(Json::as_str) else {
-                    diagnostics.push(located(declaration, "service import must name the service"));
-                    continue;
-                };
-                if !imported.insert(name.to_string()) || declared.contains(name) {
-                    diagnostics.push(located(
-                        declaration,
-                        format!("{name} is declared more than once"),
-                    ));
                 }
             }
             Some("export") => {}
@@ -1260,29 +1248,46 @@ fn export_names(module: &Json) -> BTreeSet<String> {
         .collect()
 }
 
-/// A service import names the triplet. It does not resolve a package, and it
-/// does not require an export, a contract, a component, or a mock.
-fn reject_service_import(import: &Json) -> Result<(), Error> {
-    let specifier = import.get("moduleUrl").and_then(Json::as_str).unwrap_or("");
-    if specifier.is_empty() {
-        return Err(Error::new(located(
+/// Light convention warning. A shareable service is imported as separate
+/// names, conventionally a service, its contract, and its mock. Missing the
+/// mock warns. It does not fail checking, and it does not look for a mock
+/// export. There is no `cslw lint` command; `cslw check` and `cslw compile`
+/// print these warnings.
+pub fn service_warnings(module: &Json) -> Vec<String> {
+    let mut warnings = Vec::new();
+    for import in declarations(module).filter(|declaration| kind(declaration) == Some("import")) {
+        let names = import
+            .get("names")
+            .and_then(Json::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Json::as_str)
+            .collect::<Vec<_>>();
+        let has_mock = names.iter().any(|name| name.ends_with("Mock"));
+        let signaled = names
+            .iter()
+            .copied()
+            .filter(|name| name.ends_with("Service") || name.ends_with("Contract"))
+            .collect::<Vec<_>>();
+        if signaled.is_empty() || has_mock {
+            continue;
+        }
+        warnings.push(located(
             import,
-            "service import specifier must not be empty",
-        )));
+            format!(
+                "import names {} without a Mock; a shareable service conventionally also imports its mock",
+                signaled.join(", ")
+            ),
+        ));
     }
-    if specifier.ends_with(".ts") || specifier.ends_with(".tsx") {
-        return Err(Error::new(located(
-            import,
-            format!("Host adapters must not be TypeScript modules ({specifier})"),
-        )));
-    }
-    if specifier == "kith:stdio" || specifier.starts_with("kith:stdio/") {
-        return Err(Error::new(located(
-            import,
-            "Coleslaw source must not import kith:stdio",
-        )));
-    }
-    Ok(())
+    warnings
+}
+
+fn native_service_module(specifier: &str) -> bool {
+    Path::new(specifier)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        == Some("cslw")
 }
 
 fn import_names(module: &Json) -> BTreeSet<String> {

@@ -26,7 +26,8 @@ grammar packages the way the published `uffda` CLI names them. That import map
 is not a TypeScript dependency.
 
 `cslw` commands are `parse`, `check`, `compile`, `run`, and `--version`. `fmt`
-stays deferred. `parse` prints a syntax tree. `check` resolves and checks
+stays deferred. There is no `cslw lint` command. `parse` prints a syntax tree.
+`check` resolves and checks
 without constructing actors or starting host drivers. `compile` of the counter
 program writes `counter-runtime.clsw.ast` and does not listen. `run` of that
 program, or of the artifact, dispatches the scene: config comes from Process,
@@ -36,6 +37,24 @@ does not call `(id)`. The program has no deadline, so the scene does not
 construct Timer. A program outside that scene fails with `this program is
 outside the lowered counter scene`. Invalid input and runtime failure exit
 nonzero.
+
+## Services
+
+An application imports a service. It does not implement one. A service cannot
+be written in Coleslaw. The implementation is native Rust embedded in the app
+runtime. The import names the service, its contract, and its mock separately:
+
+```text
+import "./example.cslw" ExampleService ExampleContract ExampleMock;
+```
+
+[examples/service/native.rs](./examples/service/native.rs) is that native
+module. [examples/service/app.clsw](./examples/service/app.clsw) only imports
+it. Bringing a `Service` or `Contract` name without a `Mock` name is a
+convention warning from `cslw check` and `cslw compile`
+(`service_warnings` in `src/check.rs`). The command still succeeds, and a mock
+export is not required. "Triplet" is that naming convention, not a checker
+rule.
 
 ## Settings and explicit composition
 

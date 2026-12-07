@@ -31,9 +31,11 @@ orders. Like every entry point, it reaches the domain only through managers.
   [the boundary](./modules.spec.md#the-boundary)).
 - A job MAY import and call
   [services](./services.spec.md#importing-a-service) (for example the ambient
-  `Stdio` triplet, or one named with `import service`). Requiring every job
-  effect to go through a manager is deferred. A job MUST NOT send commands to aggregates or read projections
-  directly; those still go through managers when the domain is present.
+  `Stdio` service, or `ExampleService` imported beside its contract and mock).
+  Requiring every job effect to go through a manager is deferred. A job MUST
+  NOT send commands to
+  aggregates or read projections directly; those still go through managers when
+  the domain is present.
 - Job mode permits full collection traversal through those manager operations,
   with every page still bounded by [queries](./queries.spec.md#mode-capability).
   The permission belongs to the mode, not to a job declaration.

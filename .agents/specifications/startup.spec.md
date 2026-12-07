@@ -52,13 +52,15 @@ written outside the application.
   [application shell](./application-shell.spec.md#host-boundary), never domain
   expressions or aggregate/manager business logic.
 - An application imports each service it binds
-  (`import service "specifier" Name;`) and does not author the triplet (see
-  [importing a service](./services.spec.md#importing-a-service)). Ambient
-  `Stdio` is the exception: a mode binds it without that import. Domain
-  modules, those declaring aggregates, projections, managers, and reactors,
-  MUST refer only to that imported name, or to ambient `Stdio`, never to an
-  implementation body, so the domain names no technology. Only a mode binds
-  the service.
+  (`import "./example.cslw" ExampleService ExampleContract ExampleMock;`) and
+  does not author the service (see
+  [importing a service](./services.spec.md#importing-a-service)). Each of
+  those names is its own import. The implementation is native and embedded in
+  the app runtime. Ambient `Stdio` is the exception: a mode binds it without
+  that import. Domain modules, those declaring aggregates, projections,
+  managers, and reactors, MUST refer only to the imported service name, or to
+  ambient `Stdio`, never to an implementation body, so the domain names no
+  technology. Only a mode binds the service.
 - A mode binds the imported service. When more than one implementation is
   registered outside the application, the config MUST choose which one a
   process uses, through a built-in setting named after the service; with only
@@ -80,10 +82,12 @@ written outside the application.
 
 ## Open questions
 
-- **Naming a host driver.** The application names the service with
-  `import service`. Which host driver the triplet's component is, and how a
-  package publishes that triplet, are not decided in this chapter. The name is
-  not a TypeScript import.
+- **Naming a host driver.** The application names the service, its contract,
+  and its mock with the ordinary import. The implementation is the native
+  module embedded in the app runtime
+  ([native implementation](./services.spec.md#native-implementation)). It is
+  not a TypeScript import. How config chooses among several native
+  implementations of one service stays as this chapter already states.
 - **Construction order and failure.** Whether services are constructed in
   parallel, and whether a service that fails to construct may be retried before
   the process stops.

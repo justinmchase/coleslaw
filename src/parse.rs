@@ -310,7 +310,6 @@ fn attach_declaration(value: &mut Json, catalog: &mut SpanCatalog, name: &str, s
         .to_string();
     let rule = match kind.as_str() {
         "import" => Some("ImportDeclarationSyntax"),
-        "serviceImport" => Some("ServiceImportDeclaration"),
         "export" => None,
         "config" => Some("ConfigDeclaration"),
         "shape" => Some("ShapeDeclaration"),

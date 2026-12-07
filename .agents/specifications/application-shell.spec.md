@@ -19,11 +19,15 @@ capitals.
 - Coleslaw MUST add a typed syntax AST and a thin semantic checking layer.
   Syntax and checked application artifacts MUST remain distinct.
 - Imports of Coleslaw declarations MUST use `import "specifier" Name OtherName;`.
-  Exports MUST be explicit. Every imported declaration name MUST be exported by
-  that module, and local and imported names MUST be unique.
-- A service import MUST use `import service "specifier" Name;` as
-  [importing a service](./services.spec.md#importing-a-service) specifies. It
-  imports one service. Checking it MUST NOT require a module export.
+  Exports MUST be explicit. Every name imported from a Coleslaw module MUST be
+  exported by that module, and local and imported names MUST be unique.
+- A service uses that same import, as
+  [importing a service](./services.spec.md#importing-a-service) specifies.
+  `ExampleService`, `ExampleContract`, and `ExampleMock` are separate names.
+  There is no `service` keyword, and one name MUST NOT stand for the whole
+  triplet. A `.cslw` specifier is a native module embedded in the app runtime.
+  Checking MUST NOT parse it as Coleslaw and MUST NOT require it to export a
+  mock. Omitting the mock name warns and still succeeds.
 - The first runnable subset MUST support config, `application` (replacing the
   earlier `program` spelling for new apps), mode, composition, jobs with
   `[Arg …]` fields, and named shapes. Unsupported domain declarations MUST

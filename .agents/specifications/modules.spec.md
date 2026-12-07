@@ -31,10 +31,12 @@ Coleslaw uses Uffda's import and export syntax and Uffda's module resolution
   `import "./catalog/context.clsw" Catalog;`. Importing a module whole, or every
   name it exports, MUST NOT be allowed, so every dependency is visible where it
   is used.
-- A service import uses the form in
-  [importing a service](./services.spec.md#importing-a-service):
-  `import service "specifier" Name;`. It names one service, the whole triplet,
-  and it is not an import of a context or of several declarations.
+- A service uses that same import, as
+  [importing a service](./services.spec.md#importing-a-service) specifies:
+  `import "./example.cslw" ExampleService ExampleContract ExampleMock;`. Each
+  name is its own import. A `.cslw` specifier is a native module embedded in
+  the app runtime, not a Coleslaw module, so checking does not require it to
+  export those names. There is no `service` keyword.
 - A module MUST export a declaration explicitly, either where it is declared
   (`export context Catalog { ... }`) or by name (`export Catalog;`). A module
   MAY export a name it imported.

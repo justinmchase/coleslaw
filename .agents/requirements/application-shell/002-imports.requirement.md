@@ -14,7 +14,10 @@ Preconditions:
 
 Expected behavior:
 
-- `import "specifier" Name OtherName;` MUST import only explicitly exported names.
+- `import "specifier" Name OtherName;` MUST import only explicitly exported names
+  from a Coleslaw module. A `.cslw` specifier is a native embedded module:
+  checking MUST NOT resolve it as a Coleslaw file and MUST NOT require its
+  names to be exported.
 - Relative paths MUST resolve from the importing file, not the process's working
   directory.
 - An unresolved module or missing export MUST report the importing source and
