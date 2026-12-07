@@ -31,6 +31,10 @@ Coleslaw uses Uffda's import and export syntax and Uffda's module resolution
   `import "./catalog/context.clsw" Catalog;`. Importing a module whole, or every
   name it exports, MUST NOT be allowed, so every dependency is visible where it
   is used.
+- A service import uses the form in
+  [importing a service](./services.spec.md#importing-a-service):
+  `import service "specifier" Name;`. It names one service, the whole triplet,
+  and it is not an import of a context or of several declarations.
 - A module MUST export a declaration explicitly, either where it is declared
   (`export context Catalog { ... }`) or by name (`export Catalog;`). A module
   MAY export a name it imported.
@@ -73,7 +77,7 @@ aggregates.
   controller, a consumer, a queue, or a job. These are owned: each MUST be a
   member of at most one context in a program. Multiple aliases in the same
   context do not create multiple owners.
-- Shapes, funcs, and service declarations hold no state and are not owned.
+- Shapes, funcs, and imported services hold no state and are not owned.
   Contexts MAY use them freely, and a body MAY list them so that the context can
   export them.
 - A context's name MUST be unique in the program. An aggregate kind is

@@ -37,8 +37,9 @@ statements.
   nullability, and nominal aggregate identities with explicit allocation.
 - [Expressions](./expressions.spec.md): purity, scope, Uffda expression globals,
   identity and deep equality, and failure.
-- [Services](./services.spec.md): declarations, queries and effects, and
-  failure. Time, identities, and seeded randomness are Kith edges.
+- [Services](./services.spec.md): importing a service triplet, queries and
+  effects, and failure. The application does not author the triplet. Time,
+  identities, and seeded randomness are Kith edges.
 - [Managers](./managers.spec.md): operations, their state machines, the one
   command, and results.
 - [Reactors](./reactors.spec.md): reactions to internal and external events,

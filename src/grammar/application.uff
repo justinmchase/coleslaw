@@ -82,6 +82,37 @@ rule HostImportDeclaration =
   }
 ;
 
+# One token inside a service import's quotes. A rule call keeps each token's
+# binding in its own scope; an inline repeat of the same variable does not.
+rule ServiceImportChar =
+  not "\""
+  c:string
+  -> c
+;
+
+# An application imports one service: the triplet (contract, component, and
+# mock) under a single name. It does not author those three. The specifier is
+# recorded and not resolved; package export rules are not part of this form.
+rule ServiceImportSpecifier =
+  "\""
+  a:ServiceImportChar*
+  "\""
+  -> (join (flat a) "")
+;
+
+rule ServiceImportDeclaration =
+  "import"
+  "service"
+  m:ServiceImportSpecifier
+  n:Identifier
+  ";"
+  -> {
+    kind: "serviceImport",
+    moduleUrl: m,
+    name: n
+  }
+;
+
 # Ordinary `[Name "hello"]`. Arg uses a dedicated form because of `|`.
 rule Attribute =
   "[" n:Identifier a:AttributeArgument* "]"
@@ -595,6 +626,7 @@ rule ExportedApplication =
 
 rule ModuleDeclaration =
   | ExportedShape
+  | ServiceImportDeclaration
   | HostImportDeclaration
   | ImportDeclarationSyntax
   | ExportDeclarationSyntax

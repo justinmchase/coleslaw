@@ -87,7 +87,7 @@ and matching. Kith supplies components, scenes, and message dispatch.
 | Reactor    | Reactions to internal or external events, as state machines          | Internal: managers, aggregates, projections, queries, effects and queues; external: managers only |
 | Aggregate  | Identity, fields, commands, events, a state machine, invariants      | Patterns and expressions only                        |
 | Projection | A read model derived from aggregates' stored state                   | Patterns and expressions only                        |
-| Service    | A declared capability whose implementation the host program provides | Nothing in the program                               |
+| Service    | An imported triplet: contract, component, and mock. The application does not author it | Nothing in the program                               |
 
 ## Dependency rules
 
@@ -218,20 +218,20 @@ of them.
 
 ## Services from implementors
 
-Coleslaw does not choose an application's technologies. A program declares each
-service it needs as a set of operations whose inputs and outputs are patterns;
-the implementor provides an implementation of that declaration for whatever
-technology they use, such as a particular database, identity provider, or
-message broker.
+Coleslaw does not choose an application's technologies, and an application does
+not author service-layer code. A shareable service is a triplet — contract,
+component, and mock — imported as one name (see
+[importing a service](./services.spec.md#importing-a-service)). The triplet is
+written outside the application.
 
-- A program MUST be able to declare a service without naming any technology.
-- An implementor MUST be able to provide their own implementation of any
-  declared service, configured from the program's config.
-- Values crossing a service boundary MUST match the patterns the declaration
-  gives, in both directions.
-- The [services](./services.spec.md) chapter defines declarations, queries, and
+- An application MUST import a service with `import service "specifier" Name;`
+  and MUST NOT declare the contract, the component, or the mock.
+- The import MUST NOT name a technology.
+- Values crossing a service boundary MUST match the imported contract's
+  patterns, in both directions.
+- The [services](./services.spec.md) chapter defines the import, queries, and
   effects. Time, new identities, and seeded randomness are Kith edges, not
-  services Coleslaw provides.
+  services Coleslaw provides. `Stdio` is the ambient standard triplet.
 
 ## Reference applications
 

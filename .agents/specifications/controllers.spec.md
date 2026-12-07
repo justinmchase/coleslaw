@@ -235,13 +235,13 @@ or step produced it.
 ## Authentication
 
 Authentication establishes who is making a request. Coleslaw does not choose
-how: the program declares a service whose implementation, chosen by config,
-recognizes credentials, such as an OpenID Connect provider's tokens, a session
-cookie, or a webhook's signature.
+how: the application imports a service whose component, outside the
+application, recognizes credentials, such as an OpenID Connect provider's
+tokens, a session cookie, or a webhook's signature.
 
 - Authentication MUST be performed by an authentication step in a route's
-  pipeline (see [middleware](#middleware)), naming a query of a service
-  declaration. The runtime calls the query; the controller never calls it.
+  pipeline (see [middleware](#middleware)), naming a query of an imported
+  service. The runtime calls the query; the controller never calls it.
 - The query's input shape MUST be matched against the request's credentials: its
   method, its path, and the header fields its shape names. Its output shape MUST
   distinguish a principal from the absence of one, as alternatives.

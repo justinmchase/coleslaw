@@ -18,8 +18,12 @@ capitals.
   import syntax rather than implement a competing parser or copy its internals.
 - Coleslaw MUST add a typed syntax AST and a thin semantic checking layer.
   Syntax and checked application artifacts MUST remain distinct.
-- Imports MUST use `import "specifier" Name OtherName;`; exports MUST be explicit.
-  Every imported name MUST be exported, and local/imported names MUST be unique.
+- Imports of Coleslaw declarations MUST use `import "specifier" Name OtherName;`.
+  Exports MUST be explicit. Every imported declaration name MUST be exported by
+  that module, and local and imported names MUST be unique.
+- A service import MUST use `import service "specifier" Name;` as
+  [importing a service](./services.spec.md#importing-a-service) specifies. It
+  imports one service. Checking it MUST NOT require a module export.
 - The first runnable subset MUST support config, `application` (replacing the
   earlier `program` spelling for new apps), mode, composition, jobs with
   `[Arg …]` fields, and named shapes. Unsupported domain declarations MUST

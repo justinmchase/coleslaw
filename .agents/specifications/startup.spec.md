@@ -39,8 +39,8 @@ capitals.
 
 ## Services
 
-A service has a declaration, which names no technology, and implementations,
-which the implementor writes for particular technologies.
+A service is imported and names no technology. Its component and mock are
+written outside the application.
 
 - An implementation MUST be a Kith component or a Rust host driver registered
   the way Kith's built-ins are. It is not a TypeScript module, and it is not a
@@ -51,13 +51,18 @@ which the implementor writes for particular technologies.
   defined runtime/infrastructure adapters of the
   [application shell](./application-shell.spec.md#host-boundary), never domain
   expressions or aggregate/manager business logic.
-- Domain modules, those declaring aggregates, projections, managers, and
-  reactors, MUST refer only to service declarations, never to implementations,
-  so the domain names no technology. Only a mode names which implementation a
-  process uses.
-- A mode MAY name several implementations of one service. The config MUST
-  choose which one a process uses, through a built-in setting named after the
-  service; with only one named, that one is used.
+- An application imports each service it binds
+  (`import service "specifier" Name;`) and does not author the triplet (see
+  [importing a service](./services.spec.md#importing-a-service)). Ambient
+  `Stdio` is the exception: a mode binds it without that import. Domain
+  modules, those declaring aggregates, projections, managers, and reactors,
+  MUST refer only to that imported name, or to ambient `Stdio`, never to an
+  implementation body, so the domain names no technology. Only a mode binds
+  the service.
+- A mode binds the imported service. When more than one implementation is
+  registered outside the application, the config MUST choose which one a
+  process uses, through a built-in setting named after the service; with only
+  one, that one is used.
 - An implementation MAY declare its own settings, such as a connection string.
   They MUST be part of the config, under the service's settings, and are checked
   only when that implementation is chosen.
@@ -75,9 +80,10 @@ which the implementor writes for particular technologies.
 
 ## Open questions
 
-- **Naming a host driver.** How a mode names a Kith component or a Rust host
-  driver. The name is not a TypeScript import. The spelling is not decided in
-  this chapter.
+- **Naming a host driver.** The application names the service with
+  `import service`. Which host driver the triplet's component is, and how a
+  package publishes that triplet, are not decided in this chapter. The name is
+  not a TypeScript import.
 - **Construction order and failure.** Whether services are constructed in
   parallel, and whether a service that fails to construct may be retried before
   the process stops.

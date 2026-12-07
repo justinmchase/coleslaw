@@ -109,6 +109,11 @@ fn check_module(module: &Json, name: &str) -> Result<(), Error> {
             )));
         }
     }
+    for import in
+        declarations(module).filter(|declaration| kind(declaration) == Some("serviceImport"))
+    {
+        reject_service_import(import)?;
+    }
     let mut diagnostics = Vec::new();
     if kind(module) != Some("module") {
         diagnostics.push(format!("{name}: expected a module syntax tree"));
@@ -144,6 +149,18 @@ fn check_names(module: &Json, diagnostics: &mut Vec<String>) {
                             format!("{name} is declared more than once"),
                         ));
                     }
+                }
+            }
+            Some("serviceImport") => {
+                let Some(name) = declaration.get("name").and_then(Json::as_str) else {
+                    diagnostics.push(located(declaration, "service import must name the service"));
+                    continue;
+                };
+                if !imported.insert(name.to_string()) || declared.contains(name) {
+                    diagnostics.push(located(
+                        declaration,
+                        format!("{name} is declared more than once"),
+                    ));
                 }
             }
             Some("export") => {}
@@ -1241,6 +1258,31 @@ fn export_names(module: &Json) -> BTreeSet<String> {
         .filter_map(|declaration| declaration.get("name").and_then(Json::as_str))
         .map(str::to_string)
         .collect()
+}
+
+/// A service import names the triplet. It does not resolve a package, and it
+/// does not require an export, a contract, a component, or a mock.
+fn reject_service_import(import: &Json) -> Result<(), Error> {
+    let specifier = import.get("moduleUrl").and_then(Json::as_str).unwrap_or("");
+    if specifier.is_empty() {
+        return Err(Error::new(located(
+            import,
+            "service import specifier must not be empty",
+        )));
+    }
+    if specifier.ends_with(".ts") || specifier.ends_with(".tsx") {
+        return Err(Error::new(located(
+            import,
+            format!("Host adapters must not be TypeScript modules ({specifier})"),
+        )));
+    }
+    if specifier == "kith:stdio" || specifier.starts_with("kith:stdio/") {
+        return Err(Error::new(located(
+            import,
+            "Coleslaw source must not import kith:stdio",
+        )));
+    }
+    Ok(())
 }
 
 fn import_names(module: &Json) -> BTreeSet<String> {

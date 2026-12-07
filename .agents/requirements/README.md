@@ -28,3 +28,7 @@ lowered counter scene.
 - [Aggregate kernel](./application-shell/009-domain-kernel.requirement.md)
 - [Domain-to-HTTP slice](./application-shell/010-domain-http.requirement.md)
 - [Explicit context composition](./application-shell/011-explicit-context-composition.requirement.md)
+
+## Services
+
+- [Service import](./services/001-service-import.requirement.md)

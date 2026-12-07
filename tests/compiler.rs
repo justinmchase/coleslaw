@@ -171,6 +171,94 @@ fn req_application_shell_002_resolves_exports_and_reports_the_importer() {
 }
 
 #[test]
+// req:services-001
+fn req_services_001_imports_a_service_without_authoring_the_triplet() {
+    let source = r#"
+import service "./payments" Payments;
+export Payments;
+
+export mode Batch: Job {
+  services {
+    Payments pay;
+  }
+  jobs {
+    ExampleJob example;
+  }
+}
+"#;
+    let module = parse_source(source, "app.clsw").expect("service import parses");
+    let declarations = module["declarations"].as_array().expect("declarations");
+    let service = declarations
+        .iter()
+        .find(|declaration| declaration["kind"] == "serviceImport")
+        .expect("serviceImport");
+    assert_eq!(service["moduleUrl"], "./payments");
+    assert_eq!(service["name"], "Payments");
+    let kinds: Vec<_> = declarations
+        .iter()
+        .filter_map(|declaration| declaration["kind"].as_str())
+        .collect();
+    assert!(
+        !kinds
+            .iter()
+            .any(|kind| { matches!(*kind, "contract" | "component" | "mock") }),
+        "{kinds:?}"
+    );
+
+    let dir = temp("service-import");
+    assert!(!dir.join("payments").exists());
+    let app = dir.join("app.clsw");
+    fs::write(&app, source).unwrap();
+    let checked = run(&["check", app.to_str().unwrap()]);
+    assert!(checked.status.success(), "{}", stderr(&checked));
+    assert_eq!(String::from_utf8_lossy(&checked.stdout), "ok\n");
+
+    let ran = run(&["run", app.to_str().unwrap()]);
+    assert!(!ran.status.success());
+    assert!(stderr(&ran).contains(OUTSIDE), "{}", stderr(&ran));
+
+    let collided = check_source(
+        "import service \"./payments\" Payments;\nimport service \"./mail\" Payments;\n",
+        "collision.clsw",
+    );
+    let error = collided.expect_err("duplicate service name");
+    assert!(error.to_string().contains("Payments"), "{error}");
+
+    let empty = check_source("import service \"\" Payments;\n", "empty.clsw");
+    let error = empty.expect_err("empty specifier");
+    assert!(
+        error.to_string().contains("specifier must not be empty"),
+        "{error}"
+    );
+
+    let stdio = check_source("import service \"kith:stdio\" Streams;\n", "stdio.clsw");
+    let error = stdio.expect_err("kith stdio");
+    assert!(error.to_string().contains("stdio.clsw"), "{error}");
+    assert!(error.to_string().contains("kith:stdio"), "{error}");
+
+    let typescript = check_source("import service \"./pay.ts\" Payments;\n", "typescript.clsw");
+    let error = typescript.expect_err("typescript service");
+    assert!(error.to_string().contains("TypeScript"), "{error}");
+
+    for (name, source) in [
+        ("contract.clsw", "contract Pay {}\n"),
+        ("component.clsw", "component Pay {}\n"),
+        ("mock.clsw", "mock Pay {}\n"),
+        (
+            "service-body.clsw",
+            "service Pay { query Get (string) -> (string); }\n",
+        ),
+        (
+            "two-names.clsw",
+            "import service \"./payments\" Payments Mail;\n",
+        ),
+    ] {
+        let error = parse_source(source, name).expect_err("authoring refused");
+        assert!(error.to_string().contains(name), "{error}");
+    }
+}
+
+#[test]
 // req:application-shell-003
 fn req_application_shell_003_matches_reached_settings_and_hides_secrets() {
     let source = r#"

@@ -29,9 +29,10 @@ orders. Like every entry point, it reaches the domain only through managers.
 - A mode MUST reach a job through its context export or through an explicit
   job binding in the mode's `jobs` section (see
   [the boundary](./modules.spec.md#the-boundary)).
-- A job MAY import and call [services](./services.spec.md) (for example a
-  standard Stdio component). Requiring every job effect to go through a manager
-  is deferred. A job MUST NOT send commands to aggregates or read projections
+- A job MAY import and call
+  [services](./services.spec.md#importing-a-service) (for example the ambient
+  `Stdio` triplet, or one named with `import service`). Requiring every job
+  effect to go through a manager is deferred. A job MUST NOT send commands to aggregates or read projections
   directly; those still go through managers when the domain is present.
 - Job mode permits full collection traversal through those manager operations,
   with every page still bounded by [queries](./queries.spec.md#mode-capability).

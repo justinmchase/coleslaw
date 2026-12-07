@@ -172,9 +172,10 @@ capitals.
   exits with that job's outcome.
 - **Events mode**: a mode of the kind that handles events from an event source,
   such as a Kafka topic, through reactors until stopped.
-- **Implementation**: a Kith component or a Rust host driver that implements a
-  service declaration for a particular technology. The config chooses which
-  implementation a process uses. It is not a TypeScript module.
+- **Implementation**: the component of an imported service, or a Rust host
+  driver, for a particular technology. It is not application source, and it is
+  not a TypeScript module. The config chooses which implementation a process
+  uses when more than one is registered.
 - **Application**: what startup constructs from the config for one mode: the
   services, managers, and entry points that mode reaches. The program is the
   source; an application is one running instance of it.
@@ -210,8 +211,10 @@ capitals.
   their send steps.
 - **Retry bound**: the greatest number of attempts the runtime makes to handle
   one command that keeps conflicting, set by the `commandAttempts` setting.
-- **Service**: a capability the program declares and the host program
-  implements, such as sending email or charging a card. Services are the edge of
+- **Service**: a capability the application imports and does not author, such
+  as sending email or charging a card. A shareable service is a triplet: a
+  contract (the in/out protocol), a component that fulfills it, and a mock.
+  The application imports that triplet as one name. Services are the edge of
   the program.
 - **Query**: a service operation that returns information and changes nothing.
   Managers and internal-event reactors may call queries directly;

@@ -1,9 +1,10 @@
 # Services
 
-This chapter defines services: the capabilities a program declares and the
-implementor provides. It covers declaring a service, the two kinds of operation,
-who may call each, and what happens when an operation fails. Time, new
-identities, and seeded randomness are Kith edges, not services this chapter
+This chapter defines services: capabilities an application imports and does not
+author. A shareable service is a triplet — a contract, a component, and a mock —
+provided outside the application. It covers that import, the two kinds of
+operation, who may call each, and what happens when an operation fails. Time,
+new identities, and seeded randomness are Kith edges, not services this chapter
 provides. Terms are defined in the [glossary](./glossary.spec.md).
 
 ## Conventions
@@ -38,13 +39,48 @@ Kith) for this edge.
 - The mock of the triplet stands in for `Stdio` under test. The live
   component is what `cslw run` binds for a Job mode.
 
-## Declaring a service
+## Importing a service
 
-- A service declaration MUST name the service and declare its operations.
+A shareable service is a triplet. The contract is the in/out protocol. The
+component fulfills that contract. The mock stands in for the component under
+test. Those three are authored outside the application, in a native module or
+in a package built and tested on its own. Application source imports the
+service. It does not author the triplet.
+
+```text
+import service "specifier" Payments;
+```
+
+- An application MUST import a service with `import service`, one quoted
+  specifier, and exactly one name. That name denotes the whole triplet.
+- The application MUST NOT import the contract, the component, and the mock as
+  separate names. Application source MUST NOT declare `contract`, `component`,
+  or `mock`, and MUST NOT declare a service body: no operations and no
+  technology.
+- A mode binds that imported name in its `services` section, such as
+  `Payments pay;`. The binding names the service. It does not supply a body.
+- `Stdio` is the ambient standard triplet under
+  [stdio packaging](#stdio-packaging). An application binds `Stdio` without
+  `import service`. An application MUST NOT import `kith:stdio`, including
+  `import service "kith:stdio" …`.
+- The specifier MUST be a non-empty quoted string. It MUST NOT name a
+  TypeScript module. The imported name MUST be unique in the module, as every
+  imported name is (see [modules](./modules.spec.md#imports-and-exports)).
+- Checking this import MUST NOT require the specifier to resolve to a module
+  export, and MUST NOT require a package to export a contract, a component, or
+  a mock. How a package publishes the triplet is open (see
+  [open questions](#open-questions)).
+
+## The imported contract
+
+The contract belongs to the imported triplet. Application source does not
+declare it.
+
+- The contract names the service's operations.
 - An operation MUST have a name unique within its service, a kind, either query
   or effect, a shape for its input, and a shape for its output.
-- A declaration MUST NOT name a technology. Which database, broker, or provider
-  implements it is the implementor's choice.
+- The contract MUST NOT name a technology. Which database, broker, or provider
+  fulfills it is outside the application.
 - An outcome the domain cares about, such as a declined payment or a missing
   record, MUST be part of the operation's output shape, usually as one of its
   alternatives. It is a result, not a failure.
@@ -97,13 +133,18 @@ effect again for the same event.
 
 ## Implementations
 
-- An implementor MUST be able to provide an implementation of any declared
-  service, for any technology, configured from the program's config.
+- The component and the mock are the other two parts of the imported triplet.
+  Application source MUST NOT contain either body.
+- An implementor MUST be able to provide an implementation of any imported
+  service, for any technology, configured from the program's config. That
+  implementation is the triplet's component, or a Rust host driver registered
+  the way Kith's built-ins are. It is not application source.
 - Which implementation a process uses MUST be chosen by its config, so the same
   program can use, for example, an in-memory implementation locally and a
-  database in production. A mode names the implementations it may use. The
-  spelling of that name is a Kith child or a registered Rust host driver, not
-  a TypeScript import (see [startup](./startup.spec.md#services)).
+  database in production. The mode binds the imported service name. It does not
+  spell the technology. The host driver is a Kith child or a registered Rust
+  host driver, not a TypeScript import (see
+  [startup](./startup.spec.md#services)).
 - A service MUST be constructed only when the selected mode reaches it (see the
   overview's [modes](./overview.spec.md#modes)).
 - Values crossing a service boundary MUST match the operation's shapes, in both
@@ -158,3 +199,7 @@ match its shape.
 - **Streams and long results.** Whether a query may return a sequence too long
   to hold at once, such as every record in a table, and how a manager consumes
   it.
+- **Service packages.** How a shareable package publishes the triplet, which
+  names it exports, and whether a checker requires the mock beside the
+  contract. The import form does not decide this, and checking MUST NOT invent
+  that rule.
