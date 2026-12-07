@@ -832,7 +832,9 @@ fn req_compiler_003_runs_the_counter_scene() {
         .stderr(Stdio::piped())
         .spawn()
         .expect("spawn");
-    let rejected = finish_child(rejected, Duration::from_secs(8));
+    // Grammar compile is per process. Eight seconds is not enough when CI is
+    // running the rest of the suite, so the kill landed before any diagnostic.
+    let rejected = finish_child(rejected, Duration::from_secs(30));
     let rejected_out = format!(
         "{}{}",
         String::from_utf8_lossy(&rejected.stdout),
