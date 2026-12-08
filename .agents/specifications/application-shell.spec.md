@@ -42,13 +42,15 @@ capitals.
 ## Application and argv
 
 - An exported `application` declaration MUST list the modes the process may
-  run. It constructs each mode. `job = JobMode` constructs mode `JobMode` and
-  binds it as `job`. It projects to a Kith scene that binds configuration and
-  modes and picks the mode, as the [lower map](./overview.spec.md#lower-map)
-  specifies.
+  run. `job = JobMode` passes the component `JobMode` as the argument and
+  binds it as `job`. It is not a call: `JobMode()` would construct an
+  instance. The application MUST construct a mode only after argv is parsed,
+  and MUST construct only the one mode argv selects, not every listed mode.
+  It projects to a Kith scene that binds configuration and modes and picks
+  the mode, as the [lower map](./overview.spec.md#lower-map) specifies.
 - Process argv after the binary MUST be sliced as follows:
   1. The application takes the first argument and matches it against the name
-     it constructed the mode with. A mode listed only by its declaration name
+     the mode is bound as. A mode listed only by its declaration name
      matches its `[Name …]` metadata instead. No match MUST fail before
      construction, listing available mode names. The rest of argv is passed to
      that mode.

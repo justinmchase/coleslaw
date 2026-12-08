@@ -323,10 +323,11 @@ specifies. Domain words stay Coleslaw's. Components, scenes, and dispatch stay
 Kith's.
 
 - An `application` MUST project to one exported Kith scene. The scene's root
-  is that application. The root asks Process for argv and selects the mode by
-  the name the application constructed it with, such as `job` in
-  `job = JobMode`. A mode listed only by its declaration name is selected by
-  its `[Name …]` metadata. A legacy `program` projects to one scene the same
+  is that application. The root asks Process for argv and selects one mode by
+  the name it is bound as, such as `job` in `job = JobMode`. `JobMode` is that
+  component, not a call. The application constructs only that mode, and only
+  after argv is parsed. A mode listed only by its declaration name is selected
+  by its `[Name …]` metadata. A legacy `program` projects to one scene the same
   way and holds the selected mode.
 - A mode MUST lower to its own Kith component. A mode expresses behavior.
   Each mode is a component so that later modes can behave differently from

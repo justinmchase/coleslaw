@@ -413,6 +413,7 @@ fn req_services_004_wires_the_imported_contract() {
     let application = declaration(&parsed, "application", "PingApplication");
     assert_eq!(application["modes"][0]["label"], "job");
     assert_eq!(application["modes"][0]["mode"]["segments"][0], "JobMode");
+    assert!(application["modes"][0].get("arguments").is_none());
     let program = interpreted(&source, "ping.clsw");
     assert!(
         program["contracts"]
@@ -1169,26 +1170,24 @@ fn req_compiler_004_runs_the_hello_scene() {
 }
 
 const WRITE_JOB: &str = r#"
-[Name "write"]
 job WriteJob {
   start state Note {
     send to stdio @Write "hi";
   }
 }
 
-[Name "job"]
-export mode JobMode: Job {
+export mode JobMode {
   services {
-    Stdio stdio;
+    stdio = Stdio();
   }
   jobs {
-    WriteJob write;
+    write = WriteJob(stdio);
   }
 }
 
 export application WriteApplication {
   modes {
-    JobMode;
+    job = JobMode;
   }
 }
 "#;
@@ -1221,7 +1220,44 @@ fn req_compiler_007_lowers_application_job_and_domain_forms() {
         .iter()
         .any(|component| component["name"] == "HelloApplication"));
 
+    let write_parsed = parse_source(WRITE_JOB, "write.clsw").expect("parse write");
+    let write_mode = declaration(&write_parsed, "mode", "JobMode");
+    assert!(write_mode["modeKind"].is_null(), "{write_mode}");
+    assert!(write_mode["attributes"].as_array().unwrap().is_empty());
+    let write_services = write_mode["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|section| section["name"] == "services")
+        .expect("services");
+    assert_eq!(write_services["bindings"][0]["name"], "stdio");
+    assert_eq!(
+        write_services["bindings"][0]["component"]["segments"][0],
+        "Stdio"
+    );
+    let write_jobs = write_mode["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|section| section["name"] == "jobs")
+        .expect("jobs");
+    assert_eq!(write_jobs["bindings"][0]["name"], "write");
+    assert_eq!(
+        write_jobs["bindings"][0]["component"]["segments"][0],
+        "WriteJob"
+    );
+    let write_app = declaration(&write_parsed, "application", "WriteApplication");
+    assert_eq!(write_app["modes"][0]["label"], "job");
+    assert_eq!(write_app["modes"][0]["mode"]["segments"][0], "JobMode");
+    assert!(write_app["modes"][0].get("arguments").is_none());
     let write = interpreted(WRITE_JOB, "write.clsw");
+    let write_root = &write["scenes"][0]["root"];
+    assert_eq!(write_root["component"], "WriteApplication");
+    let write_mode_node = child(write_root, "job");
+    assert_eq!(write_mode_node["component"], "JobMode");
+    let write_job_node = child(write_mode_node, "write");
+    assert_eq!(write_job_node["component"], "WriteJob");
+    assert_eq!(child(write_job_node, "stdio")["component"], "Stdio");
     let write_job = serde_json::to_string(
         write["components"]
             .as_array()

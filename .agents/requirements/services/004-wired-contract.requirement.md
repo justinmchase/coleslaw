@@ -4,6 +4,7 @@ title: Wire an imported contract into the scene
 spec_ref:
   - ".agents/specifications/services.spec.md#wiring-the-imported-contract"
   - ".agents/specifications/overview.spec.md#lower-map"
+  - ".agents/specifications/application-shell.spec.md#application-and-argv"
   - ".agents/specifications/services.spec.md#native-implementation"
 ---
 
@@ -27,6 +28,10 @@ Preconditions:
 
 Expected behavior:
 
+- The mode listing `job = JobMode` MUST pass the component `JobMode`. It
+  MUST NOT be the call `JobMode()`. Interpreting the application MUST
+  construct that one mode only after argv is parsed, and MUST NOT construct
+  every listed mode.
 - `cslw check` of `ping.clsw` MUST print `ok` and MUST NOT warn.
 - Interpreting `ping.clsw` MUST place `ExampleContract` on the Kith program.
   `ExampleService` MUST fulfill that contract. The scene root MUST be

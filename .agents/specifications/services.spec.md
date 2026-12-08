@@ -23,8 +23,10 @@ Programs MUST NOT import `kith:stdio` (or `Stdout` / `Stdin` / `Stderr` from
 Kith) for this edge.
 
 - The service is named `Stdio`. One component exposes separate ports for
-  stdin, stdout, and stderr. Job modes bind it in a `services` section, for
-  example `Stdio stdio;`, and jobs send to that binding.
+  stdin, stdout, and stderr. It is ambient, so an application does not import
+  it, but the mode still constructs the binding it uses, for example
+  `stdio = Stdio()`, and the job names that binding. The interpreter MUST NOT
+  invent a `stdio` port the source does not bind.
 - Jobs write and read with:
 
   ```text
