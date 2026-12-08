@@ -1248,39 +1248,43 @@ fn export_names(module: &Json) -> BTreeSet<String> {
         .collect()
 }
 
-/// Light convention warning. A shareable service is imported as separate
-/// names, conventionally a service, its contract, and its mock. Missing the
-/// mock warns. It does not fail checking, and it does not look for a mock
-/// export. There is no `cslw lint` command; `cslw check` and `cslw compile`
-/// print these warnings.
+/// Light convention warning for the creator of a service. Exporting a name
+/// ending in `Service` or `Contract` without also exporting a name ending in
+/// `Mock` warns, so an application can import that mock for tests. Imports do
+/// not warn. The warning does not fail checking and does not require the mock
+/// export to exist. There is no `cslw lint` command; `cslw check` and
+/// `cslw compile` print these warnings.
 pub fn service_warnings(module: &Json) -> Vec<String> {
-    let mut warnings = Vec::new();
-    for import in declarations(module).filter(|declaration| kind(declaration) == Some("import")) {
-        let names = import
-            .get("names")
-            .and_then(Json::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Json::as_str)
-            .collect::<Vec<_>>();
-        let has_mock = names.iter().any(|name| name.ends_with("Mock"));
-        let signaled = names
-            .iter()
-            .copied()
-            .filter(|name| name.ends_with("Service") || name.ends_with("Contract"))
-            .collect::<Vec<_>>();
-        if signaled.is_empty() || has_mock {
-            continue;
-        }
-        warnings.push(located(
-            import,
-            format!(
-                "import names {} without a Mock; a shareable service conventionally also imports its mock",
-                signaled.join(", ")
-            ),
-        ));
+    let exports = declarations(module)
+        .filter(|declaration| kind(declaration) == Some("export"))
+        .filter_map(|declaration| {
+            declaration
+                .get("name")
+                .and_then(Json::as_str)
+                .map(|name| (declaration, name))
+        })
+        .collect::<Vec<_>>();
+    let has_mock = exports.iter().any(|(_, name)| name.ends_with("Mock"));
+    let signaled = exports
+        .iter()
+        .copied()
+        .filter(|(_, name)| name.ends_with("Service") || name.ends_with("Contract"))
+        .collect::<Vec<_>>();
+    if signaled.is_empty() || has_mock {
+        return Vec::new();
     }
-    warnings
+    let names = signaled
+        .iter()
+        .map(|(_, name)| *name)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let (anchor, _) = signaled[0];
+    vec![located(
+        anchor,
+        format!(
+            "export names {names} without a Mock; a service conventionally also exports its mock so an application can import it for tests"
+        ),
+    )]
 }
 
 fn native_service_module(specifier: &str) -> bool {

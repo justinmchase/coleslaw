@@ -50,11 +50,12 @@ import "./example.cslw" ExampleService ExampleContract ExampleMock;
 
 [examples/service/native.rs](./examples/service/native.rs) is that native
 module. [examples/service/app.clsw](./examples/service/app.clsw) only imports
-it. Bringing a `Service` or `Contract` name without a `Mock` name is a
-convention warning from `cslw check` and `cslw compile`
-(`service_warnings` in `src/check.rs`). The command still succeeds, and a mock
-export is not required. "Triplet" is that naming convention, not a checker
-rule.
+it. An application may import the service, the contract, or the mock with no
+warning. A module that exports a `Service` or `Contract` name and does not
+export a `Mock` name gets a convention warning from `cslw check` and
+`cslw compile` (`service_warnings` in `src/check.rs`). The command still
+succeeds, and a mock export is not required. "Triplet" is that naming
+convention, not a checker rule.
 
 ## Settings and explicit composition
 

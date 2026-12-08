@@ -180,6 +180,8 @@ fn req_services_001_imports_a_service_as_separate_names() {
     let source = format!(
         "{SERVICE_IMPORT}\
 export ExampleService;\n\
+export ExampleContract;\n\
+export ExampleMock;\n\
 \n\
 export mode Batch: Job {{\n\
   services {{\n\
@@ -259,12 +261,28 @@ export mode Batch: Job {{\n\
 
 #[test]
 // req:services-002
-fn req_services_002_warns_when_the_mock_name_is_omitted() {
+fn req_services_002_warns_when_a_service_export_omits_its_mock() {
     let dir = temp("service-warning");
     let app = dir.join("app.clsw");
+
+    let import_only = "import \"./example.cslw\" ExampleService ExampleContract;\n";
+    fs::write(&app, import_only).unwrap();
+    let imported = run(&["check", app.to_str().unwrap()]);
+    assert!(imported.status.success(), "{}", stderr(&imported));
+    assert_eq!(String::from_utf8_lossy(&imported.stdout), "ok\n");
+    assert!(
+        !stderr(&imported).contains("without a Mock"),
+        "an import does not warn: {}",
+        stderr(&imported)
+    );
+
     fs::write(
         &app,
-        "import \"./example.cslw\" ExampleService ExampleContract;\n",
+        "\
+import \"./example.cslw\" ExampleService ExampleContract ExampleMock;
+export ExampleService;
+export ExampleContract;
+",
     )
     .unwrap();
     let checked = run(&["check", app.to_str().unwrap()]);
@@ -273,8 +291,8 @@ fn req_services_002_warns_when_the_mock_name_is_omitted() {
     let warning = stderr(&checked);
     assert!(warning.contains("warning:"), "{warning}");
     assert!(warning.contains("ExampleService"), "{warning}");
+    assert!(warning.contains("export names"), "{warning}");
     assert!(warning.contains("without a Mock"), "{warning}");
-    assert!(!warning.contains("not exported"), "{warning}");
 
     let compiled = run(&["compile", app.to_str().unwrap()]);
     assert!(compiled.status.success(), "{}", stderr(&compiled));
@@ -284,7 +302,16 @@ fn req_services_002_warns_when_the_mock_name_is_omitted() {
         stderr(&compiled)
     );
 
-    fs::write(&app, SERVICE_IMPORT).unwrap();
+    fs::write(
+        &app,
+        "\
+import \"./example.cslw\" ExampleService ExampleContract ExampleMock;
+export ExampleService;
+export ExampleContract;
+export ExampleMock;
+",
+    )
+    .unwrap();
     let quiet = run(&["check", app.to_str().unwrap()]);
     assert!(quiet.status.success(), "{}", stderr(&quiet));
     assert!(

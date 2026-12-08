@@ -69,12 +69,9 @@ import "./example.cslw" ExampleService ExampleContract ExampleMock;
 - A `.clsw` import still follows the ordinary export rules in
   [modules](./modules.spec.md#imports-and-exports). Each imported name MUST be
   unique in the importing module.
-- When one import's names include a name ending in `Service` or `Contract` and
-  include no name ending in `Mock`, `cslw check` and `cslw compile` MUST warn
-  and MUST still succeed. The warning is `service_warnings` in `src/check.rs`,
-  printed on the standard error. There is no `cslw lint` command. The warning
-  looks only at the imported names. It MUST NOT fail the command, and it MUST
-  NOT require a mock export to exist.
+- An application MAY import the service, the contract, the mock, or any subset
+  of those names. That import MUST NOT warn. Checking MUST NOT require the
+  import to include a mock.
 - Application source MUST NOT declare `contract`, `component`, or `mock`, and
   MUST NOT declare a service body: no operations and no technology.
 - A mode binds the imported service name in its `services` section, such as
@@ -83,6 +80,24 @@ import "./example.cslw" ExampleService ExampleContract ExampleMock;
 - `Stdio` is the ambient standard service under
   [stdio packaging](#stdio-packaging). An application binds `Stdio` without
   importing it. An application MUST NOT import `kith:stdio`.
+
+## Exporting a service
+
+The creator of a service exports the names an application imports. The mock is
+there so an application can import it for tests. Checking warns the creator
+who ships the service or the contract and leaves the mock out. It does not
+warn an application that only imports those names.
+
+- When a module's exports include a name ending in `Service` or `Contract` and
+  include no name ending in `Mock`, `cslw check` and `cslw compile` MUST warn
+  and MUST still succeed. The warning is `service_warnings` in `src/check.rs`,
+  printed on the standard error. There is no `cslw lint` command. The warning
+  looks only at names that module exports.
+- The warning MUST NOT look at imports. Importing the service, the contract,
+  the mock, or any subset MUST NOT warn.
+- The warning MUST NOT fail the command, and it MUST NOT require a mock export
+  to exist. A module that exports neither a service nor a contract is not
+  warned for lacking a mock.
 
 ## Native implementation
 

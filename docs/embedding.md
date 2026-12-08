@@ -79,9 +79,10 @@ import "./example.cslw" ExampleService ExampleContract ExampleMock;
 Kith values and embeds them with `embed`. [examples/service/app.clsw](../examples/service/app.clsw)
 is the application. The `.cslw` specifier is not Coleslaw source (source files
 are `.clsw`), so `cslw check` does not parse it and does not require a mock
-export. Omitting the mock name warns, from `service_warnings` in `src/check.rs`,
-and `cslw check` and `cslw compile` still succeed. There is no `cslw lint`
-command.
+export. Importing any of those names does not warn. Exporting a `Service` or
+`Contract` name without a `Mock` name warns, from `service_warnings` in
+`src/check.rs`, and `cslw check` and `cslw compile` still succeed. There is no
+`cslw lint` command.
 
 Application jobs write through Coleslaw's Stdio service, so the greeting is
 process stdout. The interpreter does not know `@Log`, `@Write`, `@Err`, or

@@ -27,7 +27,9 @@ capitals.
   There is no `service` keyword, and one name MUST NOT stand for the whole
   triplet. A `.cslw` specifier is a native module embedded in the app runtime.
   Checking MUST NOT parse it as Coleslaw and MUST NOT require it to export a
-  mock. Omitting the mock name warns and still succeeds.
+  mock. Importing the service, the contract, or the mock does not warn.
+  Exporting a service or a contract without a mock warns and still succeeds
+  ([exporting a service](./services.spec.md#exporting-a-service)).
 - The first runnable subset MUST support config, `application` (replacing the
   earlier `program` spelling for new apps), mode, composition, jobs with
   `[Arg …]` fields, and named shapes. Unsupported domain declarations MUST

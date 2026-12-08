@@ -32,5 +32,5 @@ lowered counter scene.
 ## Services
 
 - [Service import](./services/001-service-import.requirement.md)
-- [Service mock warning](./services/002-service-mock-warning.requirement.md)
+- [Warn when a service export omits its mock](./services/002-service-mock-warning.requirement.md)
 - [Native service](./services/003-native-service.requirement.md)
