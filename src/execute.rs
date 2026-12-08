@@ -117,7 +117,7 @@ fn feed(world: &mut World, module: &Json, prepared: &Prepared) -> Result<bool, E
     if prepared.kind != PreparedKind::Counter || prepared.http_port.is_empty() {
         return Ok(false);
     }
-    let Some(http) = world.child(root, &prepared.http_port) else {
+    let Some(http) = http_actor(world, prepared) else {
         return Ok(false);
     };
     if world.state(http) != Some("Decode") {
@@ -153,7 +153,7 @@ fn drive_read(world: &mut World, prepared: &Prepared) -> Result<bool, Error> {
     if prepared.kind != PreparedKind::Counter || prepared.http_port.is_empty() {
         return Ok(false);
     }
-    let Some(http) = world.child(world.root_id(), &prepared.http_port) else {
+    let Some(http) = http_actor(world, prepared) else {
         return Ok(false);
     };
     if world.state(http) != Some("Reading") {
@@ -193,6 +193,18 @@ fn drive_read(world: &mut World, prepared: &Prepared) -> Result<bool, Error> {
         .send(http, message)
         .map_err(|error| Error::new(error.to_string()))?;
     Ok(true)
+}
+
+/// The controller is a child of the mode component, which the application holds.
+fn http_actor(world: &World, prepared: &Prepared) -> Option<kith_runtime::ActorId> {
+    let root = world.root_id();
+    let mode = world.child(root, &prepared.mode_component).or_else(|| {
+        world
+            .children_of_kind(root, &prepared.mode_component)
+            .into_iter()
+            .next()
+    })?;
+    world.child(mode, &prepared.http_port)
 }
 
 fn content_length(headers: Option<&Json>) -> Option<usize> {

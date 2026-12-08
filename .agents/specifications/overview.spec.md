@@ -323,19 +323,21 @@ specifies. Domain words stay Coleslaw's. Components, scenes, and dispatch stay
 Kith's.
 
 - An `application` MUST project to one exported Kith scene. The scene's root
-  is that application. The root asks Process for argv, selects the mode by its
-  `[Name …]` metadata, and holds the selected job as a child.
-- A mode is not a component and not a scene. It chooses the job and the
-  service bindings that scene constructs. A legacy `program` projects to one
-  scene the same way: the scene binds that mode's reached graph.
-- A job MUST lower to its own Kith component. Its start state's `send to`
-  MUST lower to a message on the bound service port. The command is the
-  symbol from that send. The interpreter MUST NOT special-case a command,
-  including `@Log`.
+  is that application. The root asks Process for argv and selects the mode by
+  its `[Name …]` metadata. A legacy `program` projects to one scene the same
+  way and holds the selected mode.
+- A mode MUST lower to its own Kith component. A mode expresses behavior.
+  Each mode is a component so that later modes can behave differently from
+  one another. Selecting the mode is not the whole of that lowering, and a
+  mode is not a scene.
+- A job MUST lower to its own Kith component inside that mode. A job is the
+  first behavior a mode runs. Its start state's `send to` MUST lower to a
+  message on the bound service port. The command is the symbol from that
+  send. The interpreter MUST NOT special-case a command, including `@Log`.
 - An aggregate, a manager, and a controller each MUST lower to its own Kith
-  component. The scene nests the controller over the manager over the
-  aggregate, and fills the aggregate's store and clock ports with Kith
-  `Store` and `Clock`.
+  component. The mode component holds the controller. The scene nests the
+  controller over the manager over the aggregate, and fills the aggregate's
+  store and clock ports with Kith `Store` and `Clock`.
 - An imported service the selected mode binds MUST contribute its contract
   and its fulfilling component, as
   [wiring the imported contract](./services.spec.md#wiring-the-imported-contract)

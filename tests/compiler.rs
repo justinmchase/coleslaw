@@ -404,7 +404,9 @@ fn req_services_004_wires_the_imported_contract() {
     );
     let scene = &program["scenes"][0]["root"];
     assert_eq!(scene["component"], "PingApplication");
-    let job = child(scene, "ping");
+    let mode = child(scene, "JobMode");
+    assert_eq!(mode["component"], "JobMode");
+    let job = child(mode, "ping");
     assert_eq!(job["component"], "Ping");
     let example = child(job, "example");
     assert_eq!(example["component"], "ExampleService");
@@ -1163,7 +1165,9 @@ fn req_compiler_007_lowers_application_job_and_domain_forms() {
     let program = interpreted(hello, "hello.clsw");
     let root = &program["scenes"][0]["root"];
     assert_eq!(root["component"], "HelloApplication");
-    let job = child(root, "hello");
+    let mode = child(root, "JobMode");
+    assert_eq!(mode["component"], "JobMode");
+    let job = child(mode, "hello");
     assert_eq!(job["component"], "Hello");
     assert_eq!(child(job, "stdio")["component"], "Stdio");
     let hello_job = serde_json::to_string(
@@ -1213,7 +1217,13 @@ fn req_compiler_007_lowers_application_job_and_domain_forms() {
 
     let counter = include_str!("../examples/domain/counter-runtime.clsw");
     let counter_program = interpreted(counter, "counter-runtime.clsw");
-    for name in ["Application", "CounterHttp", "CounterManager", "Counter"] {
+    for name in [
+        "Application",
+        "CounterApi",
+        "CounterHttp",
+        "CounterManager",
+        "Counter",
+    ] {
         assert!(
             counter_program["components"]
                 .as_array()
@@ -1225,7 +1235,9 @@ fn req_compiler_007_lowers_application_job_and_domain_forms() {
     }
     let counter_root = &counter_program["scenes"][0]["root"];
     assert_eq!(counter_root["component"], "Application");
-    let http = child(counter_root, "http");
+    let mode = child(counter_root, "CounterApi");
+    assert_eq!(mode["component"], "CounterApi");
+    let http = child(mode, "http");
     assert_eq!(http["component"], "CounterHttp");
     let manager = child(http, "manager");
     assert_eq!(manager["component"], "CounterManager");

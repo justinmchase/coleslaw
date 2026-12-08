@@ -68,9 +68,11 @@ struct ServiceBinding {
 struct ApplicationModel {
     application: String,
     mode_label: String,
-    /// Job declaration name. It lowers to the job component.
+    /// Mode declaration name. It lowers to the mode component.
+    mode_name: String,
+    /// Job declaration name. It lowers to the job component inside the mode.
     job_name: String,
-    /// Mode binding name. It is the application's port for the job.
+    /// Mode binding name. It is the mode's port for the job.
     job_binding: String,
     job_label: String,
     start_state: String,
@@ -86,6 +88,7 @@ fn interpret_application(module: &Json) -> Result<Prepared, Error> {
         http_port: String::new(),
         body: Vec::new(),
         kind: PreparedKind::Application,
+        mode_component: model.mode_name.clone(),
     })
 }
 
@@ -116,6 +119,9 @@ fn application_model(module: &Json) -> Result<ApplicationModel, Error> {
     }
     let mode_label =
         name_attr(mode).unwrap_or_else(|| text(mode, "name").unwrap_or("job").to_ascii_lowercase());
+    let Some(mode_name) = text(mode, "name").map(str::to_string) else {
+        return Err(outside("the mode has no name"));
+    };
     let jobs_section = section(mode, "jobs")?;
     let [binding] = jobs_section else {
         return Err(outside("the mode does not list exactly one job"));
@@ -191,6 +197,7 @@ fn application_model(module: &Json) -> Result<ApplicationModel, Error> {
     Ok(ApplicationModel {
         application: application_name,
         mode_label,
+        mode_name,
         job_name: job_decl_name.to_string(),
         job_binding,
         job_label,
@@ -264,6 +271,7 @@ fn application_program(model: &ApplicationModel) -> Result<Program, Error> {
         components.push(stdio::component_decl());
     }
     components.push(job_component(model));
+    components.push(mode_component(model));
     components.push(application_component(model));
     let mut program = Program {
         kind: "program".into(),
@@ -287,9 +295,13 @@ fn application_program(model: &ApplicationModel) -> Result<Program, Error> {
                 vec![
                     instance("Process", Some("proc"), vec![]),
                     instance(
-                        &model.job_name,
-                        Some(&model.job_binding),
-                        model.services.iter().map(service_child).collect(),
+                        &model.mode_name,
+                        Some(&model.mode_name),
+                        vec![instance(
+                            &model.job_name,
+                            Some(&model.job_binding),
+                            model.services.iter().map(service_child).collect(),
+                        )],
                     ),
                 ],
             ),
@@ -328,8 +340,67 @@ fn service_child(service: &ServiceBinding) -> kith_runtime::ast::Instance {
     }
 }
 
-/// The job is its own component. The start state sends the source command on
-/// the bound service port. The command spelling is not inspected.
+/// The mode is its own component. It runs the job, which is the first behavior
+/// a mode has. Later modes are other components with other behavior.
+fn mode_component(model: &ApplicationModel) -> kith_runtime::ast::Component {
+    let start = model.start_state.as_str();
+    let job = model.job_binding.as_str();
+    let run = if model.send.template.is_some() {
+        handler(
+            &["down"],
+            p_then(vec![p_eq(json!(start)), p_var("text", "string")]),
+            vec![
+                send_to(
+                    job,
+                    seq(vec![
+                        str_lit(start),
+                        json!({"kind": "reference", "name": "text"}),
+                    ]),
+                ),
+                goto("Running"),
+            ],
+        )
+    } else {
+        handler(
+            &["down"],
+            p_eq(json!(start)),
+            vec![send_to(job, str_lit(start)), goto("Running")],
+        )
+    };
+    component(
+        &model.mode_name,
+        Vec::new(),
+        vec![port(job, &model.job_name)],
+        vec![
+            state("Idle", true, vec![run]),
+            state(
+                "Running",
+                false,
+                vec![
+                    handler(
+                        &["up"],
+                        p_eq(json!("Pushed")),
+                        vec![send_up(str_lit("Pushed")), goto("Idle")],
+                    ),
+                    handler(
+                        &["up"],
+                        p_then(vec![p_eq(json!("Error")), p_var("reason", "any")]),
+                        vec![
+                            send_up(seq(vec![
+                                str_lit("Error"),
+                                json!({"kind": "reference", "name": "reason"}),
+                            ])),
+                            goto("Idle"),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+    )
+}
+
+/// The job is its own component, inside the mode. The start state sends the
+/// source command on the bound service port. The command spelling is not inspected.
 fn job_component(model: &ApplicationModel) -> kith_runtime::ast::Component {
     let start = model.start_state.as_str();
     let port_name = model.send.port.as_str();
@@ -402,14 +473,14 @@ fn job_component(model: &ApplicationModel) -> kith_runtime::ast::Component {
 
 fn application_component(model: &ApplicationModel) -> kith_runtime::ast::Component {
     let start = model.start_state.as_str();
-    let job = model.job_binding.as_str();
+    let mode = model.mode_name.as_str();
     let forward = if model.send.template.is_some() {
         handler(
             &["down"],
             p_then(vec![p_eq(json!(start)), p_var("text", "string")]),
             vec![
                 send_to(
-                    job,
+                    mode,
                     seq(vec![
                         str_lit(start),
                         json!({"kind": "reference", "name": "text"}),
@@ -422,13 +493,13 @@ fn application_component(model: &ApplicationModel) -> kith_runtime::ast::Compone
         handler(
             &["down"],
             p_eq(json!(start)),
-            vec![send_to(job, str_lit(start)), goto("Running")],
+            vec![send_to(mode, str_lit(start)), goto("Running")],
         )
     };
     component(
         &model.application,
         vec![field("argv", None), field("ready", Some(bool_lit(false)))],
-        vec![port("proc", "Process"), port(job, &model.job_name)],
+        vec![port("proc", "Process"), port(mode, mode)],
         vec![
             state(
                 "Start",

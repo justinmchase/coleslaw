@@ -26,9 +26,9 @@ Expected behavior:
 - `cslw check` of `ping.clsw` MUST print `ok` and MUST NOT warn.
 - Interpreting `ping.clsw` MUST place `ExampleContract` on the Kith program.
   `ExampleService` MUST fulfill that contract. The scene root MUST be
-  `PingApplication`. Its job child MUST be `Ping`, and that job's port
-  `example` MUST expect `ExampleContract` and MUST be filled with
-  `ExampleService`.
+  `PingApplication`. That root MUST hold mode component `JobMode`, and
+  `JobMode` MUST hold job `Ping`. That job's port `example` MUST expect
+  `ExampleContract` and MUST be filled with `ExampleService`.
 - `ExampleMock` MUST be a component on the program and MUST NOT be a child of
   the scene.
 - `cslw run examples/service/ping.clsw job ping` MUST exit 0.

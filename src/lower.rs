@@ -27,6 +27,8 @@ pub struct Prepared {
     pub http_port: String,
     pub body: Vec<BodyField>,
     pub kind: PreparedKind,
+    /// Mode component the scene nests under the application.
+    pub mode_component: String,
 }
 
 pub struct BodyField {
@@ -54,6 +56,8 @@ struct Model {
     payload_expr: Json,
     method: String,
     http_port: String,
+    /// Mode declaration name. It lowers to the mode component.
+    mode_name: String,
     input_expr: Json,
     prefix: String,
     suffix: String,
@@ -79,6 +83,7 @@ pub fn prepare_program(module: &Json) -> Result<Prepared, Error> {
         http_port,
         body,
         kind: PreparedKind::Counter,
+        mode_component: model.mode_name.clone(),
     })
 }
 
@@ -102,6 +107,9 @@ fn model(module: &Json) -> Result<Model, Error> {
     if kind(mode) != Some("mode") || text(mode, "modeKind") != Some("Web") {
         return Err(outside("the selected mode is not Web"));
     }
+    let Some(mode_component) = text(mode, "name").map(str::to_string) else {
+        return Err(outside("the selected mode has no name"));
+    };
     let controllers = section(mode, "controllers")?;
     let [binding] = controllers else {
         return Err(outside("the mode does not reach exactly one controller"));
@@ -294,6 +302,7 @@ fn model(module: &Json) -> Result<Model, Error> {
             .unwrap_or_else(|| refer("input")),
         method,
         http_port,
+        mode_name: mode_component,
         input_expr: route
             .get("input")
             .cloned()
@@ -324,6 +333,7 @@ fn program(model: &Model) -> Result<Program, Error> {
         contracts: Vec::new(),
         components: vec![
             application(model),
+            mode_component(model),
             controller(model),
             manager(model),
             aggregate(model),
@@ -340,23 +350,27 @@ fn program(model: &Model) -> Result<Program, Error> {
                 vec![
                     instance("Process", Some("proc"), vec![]),
                     instance(
-                        "CounterHttp",
-                        Some(&model.http_port),
-                        vec![
-                            instance("Server", Some("server"), vec![]),
-                            instance(
-                                "CounterManager",
-                                Some("manager"),
-                                vec![instance(
-                                    "Counter",
-                                    Some(&model.port),
-                                    vec![
-                                        instance("Store", Some("store"), vec![]),
-                                        instance("Clock", Some("clock"), vec![]),
-                                    ],
-                                )],
-                            ),
-                        ],
+                        &model.mode_name,
+                        Some(&model.mode_name),
+                        vec![instance(
+                            "CounterHttp",
+                            Some(&model.http_port),
+                            vec![
+                                instance("Server", Some("server"), vec![]),
+                                instance(
+                                    "CounterManager",
+                                    Some("manager"),
+                                    vec![instance(
+                                        "Counter",
+                                        Some(&model.port),
+                                        vec![
+                                            instance("Store", Some("store"), vec![]),
+                                            instance("Clock", Some("clock"), vec![]),
+                                        ],
+                                    )],
+                                ),
+                            ],
+                        )],
                     ),
                 ],
             ),
@@ -383,7 +397,7 @@ fn application(model: &Model) -> Component {
         ],
         vec![
             port("proc", "Process"),
-            port(&model.http_port, "CounterHttp"),
+            port(&model.mode_name, &model.mode_name),
         ],
         vec![
             state(
@@ -468,7 +482,7 @@ fn application(model: &Model) -> Component {
                         ]),
                         vec![
                             send_to(
-                                &model.http_port,
+                                &model.mode_name,
                                 seq(vec![str_lit("Listen"), refer("host"), refer("port")]),
                             ),
                             goto("Running"),
@@ -487,6 +501,37 @@ fn application(model: &Model) -> Component {
             ),
             state("Running", false, vec![]),
             state("Stopped", false, vec![]),
+        ],
+    )
+}
+
+/// The selected mode is a component. It starts the controller it holds.
+fn mode_component(model: &Model) -> Component {
+    component(
+        &model.mode_name,
+        Vec::new(),
+        vec![port(&model.http_port, "CounterHttp")],
+        vec![
+            state(
+                "Idle",
+                true,
+                vec![handler(
+                    &["down"],
+                    p_then(vec![
+                        p_eq(json!("Listen")),
+                        p_var("host", "string"),
+                        p_var("port", "number"),
+                    ]),
+                    vec![
+                        send_to(
+                            &model.http_port,
+                            seq(vec![str_lit("Listen"), refer("host"), refer("port")]),
+                        ),
+                        goto("Running"),
+                    ],
+                )],
+            ),
+            state("Running", false, vec![]),
         ],
     )
 }
