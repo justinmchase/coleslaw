@@ -362,6 +362,84 @@ fn req_services_003_app_only_imports_the_native_service() {
 }
 
 #[test]
+// req:services-004
+fn req_services_004_wires_the_imported_contract() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let ping = root.join("examples/service/ping.clsw");
+    let app = root.join("examples/service/app.clsw");
+
+    let checked = run(&["check", ping.to_str().unwrap()]);
+    assert!(checked.status.success(), "{}", stderr(&checked));
+    assert_eq!(String::from_utf8_lossy(&checked.stdout), "ok\n");
+    assert!(
+        !stderr(&checked).contains("without a Mock"),
+        "{}",
+        stderr(&checked)
+    );
+
+    let source = fs::read_to_string(&ping).unwrap();
+    let program = interpreted(&source, "ping.clsw");
+    assert!(
+        program["contracts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|contract| contract["name"] == "ExampleContract"),
+        "{program}"
+    );
+    let service = program["components"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|component| component["name"] == "ExampleService")
+        .expect("fulfilling component");
+    assert_eq!(service["fulfills"][0], "ExampleContract");
+    assert!(
+        program["components"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|component| component["name"] == "ExampleMock"),
+        "the mock is embedded"
+    );
+    let scene = &program["scenes"][0]["root"];
+    assert_eq!(scene["component"], "PingApplication");
+    let job = child(scene, "ping");
+    assert_eq!(job["component"], "Ping");
+    let example = child(job, "example");
+    assert_eq!(example["component"], "ExampleService");
+    let port = program["components"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|component| component["name"] == "Ping")
+        .unwrap()["ports"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|port| port["name"] == "example")
+        .expect("example port");
+    assert_eq!(port["component"], "ExampleContract");
+    let scene_text = serde_json::to_string(&program["scenes"]).unwrap();
+    assert!(
+        !scene_text.contains("ExampleMock"),
+        "run does not construct the mock: {scene_text}"
+    );
+
+    let ran = run(&["run", ping.to_str().unwrap(), "job", "ping"]);
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(ran.status.code(), Some(0));
+
+    let untouched = run(&["run", app.to_str().unwrap()]);
+    assert!(!untouched.status.success());
+    assert!(
+        stderr(&untouched).contains(OUTSIDE),
+        "{}",
+        stderr(&untouched)
+    );
+}
+
+#[test]
 // req:application-shell-003
 fn req_application_shell_003_matches_reached_settings_and_hides_secrets() {
     let source = r#"
@@ -1051,6 +1129,124 @@ fn req_compiler_004_runs_the_hello_scene() {
         stderr(&bad_job)
     );
     assert!(bad_job_out.contains("unknown job"), "{bad_job_out}");
+}
+
+const WRITE_JOB: &str = r#"
+[Name "write"]
+job WriteJob {
+  start state Note {
+    send to stdio @Write "hi";
+  }
+}
+
+[Name "job"]
+export mode JobMode: Job {
+  services {
+    Stdio stdio;
+  }
+  jobs {
+    WriteJob write;
+  }
+}
+
+export application WriteApplication {
+  modes {
+    JobMode;
+  }
+}
+"#;
+
+#[test]
+// req:compiler-007
+fn req_compiler_007_lowers_application_job_and_domain_forms() {
+    let hello = include_str!("../examples/hello/hello.clsw");
+    let program = interpreted(hello, "hello.clsw");
+    let root = &program["scenes"][0]["root"];
+    assert_eq!(root["component"], "HelloApplication");
+    let job = child(root, "hello");
+    assert_eq!(job["component"], "Hello");
+    assert_eq!(child(job, "stdio")["component"], "Stdio");
+    let hello_job = serde_json::to_string(
+        program["components"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|component| component["name"] == "Hello")
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(hello_job.contains("Log"), "{hello_job}");
+    assert!(program["components"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|component| component["name"] == "HelloApplication"));
+
+    let write = interpreted(WRITE_JOB, "write.clsw");
+    let write_job = serde_json::to_string(
+        write["components"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|component| component["name"] == "WriteJob")
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(write_job.contains("Write"), "{write_job}");
+    assert!(
+        !write_job.contains("Log"),
+        "the interpreter must pass @Write through: {write_job}"
+    );
+    let dir = temp("write-job");
+    let path = dir.join("write.clsw");
+    fs::write(&path, WRITE_JOB).unwrap();
+    let ran = run_in(&dir, &["run", "write.clsw", "job", "write"]);
+    assert!(ran.status.success(), "{}", stderr(&ran));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "hi");
+
+    let greeted = run_in(
+        &PathBuf::from(env!("CARGO_MANIFEST_DIR")),
+        &["run", "examples/hello/hello.clsw", "job", "hello"],
+    );
+    assert!(greeted.status.success(), "{}", stderr(&greeted));
+    assert_eq!(String::from_utf8_lossy(&greeted.stdout), "Hello World!\n");
+
+    let counter = include_str!("../examples/domain/counter-runtime.clsw");
+    let counter_program = interpreted(counter, "counter-runtime.clsw");
+    for name in ["Application", "CounterHttp", "CounterManager", "Counter"] {
+        assert!(
+            counter_program["components"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|component| component["name"] == name),
+            "missing {name}"
+        );
+    }
+    let counter_root = &counter_program["scenes"][0]["root"];
+    assert_eq!(counter_root["component"], "Application");
+    let http = child(counter_root, "http");
+    assert_eq!(http["component"], "CounterHttp");
+    let manager = child(http, "manager");
+    assert_eq!(manager["component"], "CounterManager");
+    let aggregate = child(manager, "counter");
+    assert_eq!(aggregate["component"], "Counter");
+}
+
+fn interpreted(source: &str, name: &str) -> Json {
+    let module = parse_source(source, name).unwrap_or_else(|error| panic!("{name}: {error}"));
+    let prepared =
+        cslw::interpret::interpret(&module).unwrap_or_else(|error| panic!("{name}: {error}"));
+    serde_json::to_value(&prepared.program).unwrap()
+}
+
+fn child<'a>(node: &'a Json, key: &str) -> &'a Json {
+    node["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|child| child["key"] == key)
+        .unwrap_or_else(|| panic!("missing child {key} in {node}"))
 }
 
 #[test]

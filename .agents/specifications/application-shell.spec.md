@@ -43,7 +43,7 @@ capitals.
 
 - An exported `application` declaration MUST list the modes the process may
   run. It projects to a Kith scene that binds configuration and modes and picks
-  the mode.
+  the mode, as the [lower map](./overview.spec.md#lower-map) specifies.
 - Process argv after the binary MUST be sliced as follows:
   1. The application takes the first argument and matches it against each
      listed mode's `[Name …]` metadata. No match MUST fail before construction,

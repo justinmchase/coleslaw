@@ -14,6 +14,7 @@ lowered counter scene.
 - [Hello scene](./compiler/004-hello-scene.requirement.md)
 - [Embedded resolved grammar](./compiler/005-embedded-resolved-grammar.requirement.md)
 - [Embed compiled Coleslaw AST](./compiler/006-embed-clsw.requirement.md)
+- [Lower map](./compiler/007-lower-map.requirement.md)
 
 ## Application shell
 
@@ -34,3 +35,4 @@ lowered counter scene.
 - [Service import](./services/001-service-import.requirement.md)
 - [Warn when a service export omits its mock](./services/002-service-mock-warning.requirement.md)
 - [Native service](./services/003-native-service.requirement.md)
+- [Wire an imported contract](./services/004-wired-contract.requirement.md)

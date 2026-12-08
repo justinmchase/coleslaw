@@ -487,9 +487,9 @@ rule JobField =
   }
 ;
 
-# Job start-state body for the hello slice: send a message to a bound service
-# port (Stdio). General job statement lowering comes later; interpret
-# recognizes Greet and performs the prescribed Stdio @Log.
+# A job start state sends one message to a bound service port. The job lowers
+# to a Kith component; the command symbol is passed through and is not
+# interpreted here.
 rule JobSend =
   "send"
   "to"

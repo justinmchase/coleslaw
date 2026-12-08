@@ -120,6 +120,26 @@ service body.
   Coleslaw, and MUST NOT require a mock export to be present for checking to
   succeed.
 
+## Wiring the imported contract
+
+When `cslw run` interprets an application whose mode binds an imported
+service, that binding is a port on the job component. The Kith program MUST
+include the service's native contract, and the scene MUST fill the port with
+the component that fulfills it.
+
+- The port expects the contract. The child is the component the mode names.
+  A mode that binds `ExampleService` is filled with `ExampleService`. It is
+  not filled with `ExampleMock`.
+- The mock is embedded with the native module. `cslw run` MUST NOT construct
+  the mock unless the mode binds the mock's own name.
+- The job's send MUST pass through as a message on that port. The interpreter
+  MUST NOT interpret the command.
+- The embedded contract uses Kith's `in` and `out` transitions.
+  `ExampleContract` accepts `Ping`, and an `out` of that phase allows the
+  component's reply. Checking still does not parse `.cslw`.
+- A module that imports a service and declares a mode, but no application,
+  MUST NOT lower a scene.
+
 ## The imported contract
 
 The contract is its own imported name. Application source does not declare it.
