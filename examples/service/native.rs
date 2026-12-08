@@ -10,7 +10,7 @@
 //! [`embed`]. Checking does not parse this file, and a mock export is not
 //! required for `cslw check` to succeed.
 
-use crate::lower::{component, handler, p_eq, send_up, state, str_lit};
+use crate::lower::{component, handler, p_any, p_eq, send_up, state, str_lit};
 use kith_runtime::ast::{Component, Contract, Phase, Program, Transition};
 use serde_json::json;
 
@@ -28,11 +28,18 @@ pub fn contract() -> Contract {
             kind: "phase".into(),
             name: "Ready".into(),
             start: true,
-            transitions: vec![Transition {
-                kind: "transition".into(),
-                pattern: p_eq(json!("Ping")),
-                target: "Ready".into(),
-            }],
+            transitions: vec![
+                Transition {
+                    kind: "in".into(),
+                    pattern: p_eq(json!("Ping")),
+                    target: "Ready".into(),
+                },
+                Transition {
+                    kind: "out".into(),
+                    pattern: p_any(),
+                    target: "Ready".into(),
+                },
+            ],
         }],
         attributes: Vec::new(),
         metadata: Default::default(),
@@ -80,6 +87,7 @@ mod tests {
     use super::*;
 
     // req:services-003
+    // req:services-004
     #[test]
     fn embeds_the_native_service_contract_and_mock() {
         let mut program = Program {
@@ -96,6 +104,12 @@ mod tests {
         };
         embed(&mut program);
         assert_eq!(program.contracts[0].name, CONTRACT);
+        let kinds: Vec<_> = program.contracts[0].phases[0]
+            .transitions
+            .iter()
+            .map(|transition| transition.kind.as_str())
+            .collect();
+        assert_eq!(kinds, ["in", "out"]);
         assert_eq!(program.components[0].name, SERVICE);
         assert_eq!(program.components[0].fulfills, vec![CONTRACT.to_string()]);
         assert_eq!(program.components[1].name, MOCK);

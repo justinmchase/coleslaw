@@ -23,8 +23,10 @@ Programs MUST NOT import `kith:stdio` (or `Stdout` / `Stdin` / `Stderr` from
 Kith) for this edge.
 
 - The service is named `Stdio`. One component exposes separate ports for
-  stdin, stdout, and stderr. Job modes bind it in a `services` section, for
-  example `Stdio stdio;`, and jobs send to that binding.
+  stdin, stdout, and stderr. It is ambient, so an application does not import
+  it, but the mode still constructs the binding it uses, for example
+  `stdio = Stdio()`, and the job names that binding. The interpreter MUST NOT
+  invent a `stdio` port the source does not bind.
 - Jobs write and read with:
 
   ```text
@@ -74,9 +76,9 @@ import "./example.cslw" ExampleService ExampleContract ExampleMock;
   import to include a mock.
 - Application source MUST NOT declare `contract`, `component`, or `mock`, and
   MUST NOT declare a service body: no operations and no technology.
-- A mode binds the imported service name in its `services` section, such as
-  `ExampleService example;`. The binding names the service. It does not supply
-  a body.
+- A mode constructs the imported service in its `services` section, such as
+  `example = ExampleService()`. The binding names the service. It does not
+  supply a body.
 - `Stdio` is the ambient standard service under
   [stdio packaging](#stdio-packaging). An application binds `Stdio` without
   importing it. An application MUST NOT import `kith:stdio`.
@@ -119,6 +121,28 @@ service body.
 - Embedding the native module MUST NOT require the runtime to parse `.cslw` as
   Coleslaw, and MUST NOT require a mock export to be present for checking to
   succeed.
+
+## Wiring the imported contract
+
+When `cslw run` interprets an application whose mode binds an imported
+service, the mode constructs that service as `example = ExampleService()` and
+constructs the job with it, as in `ping = Ping(example)`. `example` is that
+service. That binding is a port on the job component. The mode component
+holds the job. The Kith program MUST include the service's native contract,
+and the scene MUST fill the job's port with the component that fulfills it.
+
+- The port expects the contract. The child is the component the mode
+  constructs. `example = ExampleService()` is filled with `ExampleService`.
+  It is not filled with `ExampleMock`.
+- The mock is embedded with the native module. `cslw run` MUST NOT construct
+  the mock unless the mode binds the mock's own name.
+- The job's send MUST pass through as a message on that port. The interpreter
+  MUST NOT interpret the command.
+- The embedded contract uses Kith's `in` and `out` transitions.
+  `ExampleContract` accepts `Ping`, and an `out` of that phase allows the
+  component's reply. Checking still does not parse `.cslw`.
+- A module that imports a service and declares a mode, but no application,
+  MUST NOT lower a scene.
 
 ## The imported contract
 

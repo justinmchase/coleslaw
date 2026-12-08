@@ -25,10 +25,12 @@
 //!
 //! Expressions stay pure and synchronous. Side effects go through components.
 //! Applications import services; they do not author them. A service is native
-//! and embedded in the app runtime (`examples/service/native.rs`). The
-//! interpreter does
-//! not special-case `@Log`, `@Write`, `@Err`, or `@ReadLine`. Stdio is the
-//! Coleslaw standard service.
+//! and embedded in the app runtime (`examples/service/native.rs`). An
+//! application lowers to a Kith scene, a mode to a component, and a job to a
+//! component inside that mode. A bound imported service lowers to its contract
+//! and fulfilling component. The interpreter
+//! does not special-case `@Log`, `@Write`, `@Err`, or `@ReadLine`. Stdio is
+//! the Coleslaw standard service.
 //!
 //! See `docs/embedding.md` and [`embed`].
 

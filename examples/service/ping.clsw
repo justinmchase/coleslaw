@@ -1,0 +1,26 @@
+# Reaches the imported Example service. The application does not author it.
+#
+#   cslw run examples/service/ping.clsw job ping
+
+import "./example.cslw" ExampleService ExampleContract ExampleMock;
+
+job Ping {
+  start state Ask {
+    send to example @Ping;
+  }
+}
+
+export mode JobMode {
+  services {
+    example = ExampleService();
+  }
+  jobs {
+    ping = Ping(example);
+  }
+}
+
+export application PingApplication {
+  modes {
+    job = JobMode;
+  }
+}

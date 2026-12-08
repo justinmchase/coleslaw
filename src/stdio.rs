@@ -80,7 +80,11 @@ pub fn component_decl() -> Component {
                     p_eq(json!("ReadLine")),
                     vec![send_to("stdin", seq(vec![str_lit("Pull")]))],
                 ),
-                handler(&["up"], p_eq(json!("Pushed")), vec![send_up(str_lit("Pushed"))]),
+                handler(
+                    &["up"],
+                    p_eq(json!("Pushed")),
+                    vec![send_up(str_lit("Pushed"))],
+                ),
                 handler(
                     &["up"],
                     p_then(vec![p_eq(json!("Error")), p_var("reason", "any")]),

@@ -259,7 +259,7 @@ rule ModeKind =
   | NamePath
 ;
 
-rule ComponentArguments =
+rule SuppliedArguments =
   "("
   a:Expression
   b:AdditionalArgument*
@@ -273,7 +273,33 @@ rule AdditionalArgument =
   -> e
 ;
 
-rule ComponentBinding =
+rule EmptyArguments =
+  "("
+  ")"
+  -> []
+;
+
+rule ComponentArguments =
+  | SuppliedArguments
+  | EmptyArguments
+;
+
+# `ping = Ping(example)` constructs the component with the named binding.
+rule ConstructedBinding =
+  n:Identifier
+  "="
+  c:NamePath
+  a:ComponentArguments?
+  ";"
+  -> {
+    component: c,
+    arguments: (coalesce a []),
+    name: n
+  }
+;
+
+# `ExampleService example` names a service in the services section.
+rule ListedBinding =
   c:NamePath
   a:ComponentArguments?
   n:Identifier
@@ -283,6 +309,11 @@ rule ComponentBinding =
     arguments: (coalesce a []),
     name: n
   }
+;
+
+rule ComponentBinding =
+  | ConstructedBinding
+  | ListedBinding
 ;
 
 rule EntryPointSectionName =
@@ -307,12 +338,17 @@ rule CompositionSection =
   -> { kind: "section", name: n, bindings: b }
 ;
 
+rule ModeKindAnnotation =
+  ":"
+  k:ModeKind
+  -> k
+;
+
 rule ModeDeclaration =
   "mode"
   n:Identifier
   p:ModeParameters?
-  ":"
-  k:ModeKind
+  k:ModeKindAnnotation?
   "{"
   s:CompositionSection*
   "}"
@@ -320,7 +356,7 @@ rule ModeDeclaration =
     kind: "mode",
     name: n,
     parameters: (coalesce p []),
-    modeKind: k,
+    modeKind: (coalesce k null),
     sections: s,
     attributes: []
   }
@@ -355,8 +391,7 @@ rule ExportedMode =
   "mode"
   n:Identifier
   p:ModeParameters?
-  ":"
-  k:ModeKind
+  k:ModeKindAnnotation?
   "{"
   s:CompositionSection*
   "}"
@@ -366,7 +401,7 @@ rule ExportedMode =
         kind: "mode",
         name: n,
         parameters: (coalesce p []),
-        modeKind: k,
+        modeKind: (coalesce k null),
         sections: s,
         attributes: (coalesce a [])
       })
@@ -377,8 +412,7 @@ rule AttributedMode =
   "mode"
   n:Identifier
   p:ModeParameters?
-  ":"
-  k:ModeKind
+  k:ModeKindAnnotation?
   "{"
   s:CompositionSection*
   "}"
@@ -386,7 +420,7 @@ rule AttributedMode =
     kind: "mode",
     name: n,
     parameters: (coalesce p []),
-    modeKind: k,
+    modeKind: (coalesce k null),
     sections: s,
     attributes: a
   }
@@ -487,9 +521,9 @@ rule JobField =
   }
 ;
 
-# Job start-state body for the hello slice: send a message to a bound service
-# port (Stdio). General job statement lowering comes later; interpret
-# recognizes Greet and performs the prescribed Stdio @Log.
+# A job start state sends one message to a bound service port. The job lowers
+# to a Kith component; the command symbol is passed through and is not
+# interpreted here.
 rule JobSend =
   "send"
   "to"
@@ -560,10 +594,24 @@ rule ExportedJob =
       })
 ;
 
-rule ModeRef =
+# `job = JobMode` constructs the mode.
+rule ConstructedMode =
+  n:Identifier
+  "="
+  m:NamePath
+  ";"
+  -> { kind: "modeRef", label: n, mode: m }
+;
+
+rule ListedMode =
   n:NamePath
   ";"
   -> { kind: "modeRef", mode: n }
+;
+
+rule ModeRef =
+  | ConstructedMode
+  | ListedMode
 ;
 
 rule ApplicationModes =
