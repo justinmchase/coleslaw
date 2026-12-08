@@ -1,4 +1,4 @@
-use crate::check::{check_file, checked_module};
+use crate::check::{checked_module, service_warnings};
 use crate::error::Error;
 use crate::execute;
 use crate::interpret;
@@ -75,7 +75,8 @@ pub fn run(command: Command) -> Result<RunResult, Error> {
             })
         }
         Command::Check { path } => {
-            check_file(&path)?;
+            let module = checked_module(&path)?;
+            warn_service_convention(&module);
             Ok(RunResult {
                 text: "ok\n".into(),
                 code: 0,
@@ -92,9 +93,16 @@ pub fn run(command: Command) -> Result<RunResult, Error> {
     }
 }
 
+fn warn_service_convention(module: &Json) {
+    for warning in service_warnings(module) {
+        eprintln!("warning: {warning}");
+    }
+}
+
 /// Compile writes a versioned Coleslaw AST artifact. It does not lower to Kith.
 fn compile_source(path: &Path) -> Result<RunResult, Error> {
     let module = checked_module(path)?;
+    warn_service_convention(&module);
     let artifact = artifact_path(path);
     let document = json!({
         "version": env!("CARGO_PKG_VERSION"),
@@ -117,6 +125,7 @@ fn run_source(
     environment: Vec<(String, String)>,
 ) -> Result<RunResult, Error> {
     let module = checked_module(path)?;
+    warn_service_convention(&module);
     run_module(&module, arguments, environment)
 }
 

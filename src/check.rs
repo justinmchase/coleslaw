@@ -61,6 +61,11 @@ fn load_module(path: &Path, visiting: &mut Vec<PathBuf>) -> Result<Json, Error> 
                 ),
             )));
         }
+        if native_service_module(specifier) {
+            // A `.cslw` module is native and embedded in the app runtime.
+            // Checking does not parse it and does not require a mock export.
+            continue;
+        }
         let target = path
             .parent()
             .unwrap_or_else(|| Path::new("."))
@@ -1241,6 +1246,52 @@ fn export_names(module: &Json) -> BTreeSet<String> {
         .filter_map(|declaration| declaration.get("name").and_then(Json::as_str))
         .map(str::to_string)
         .collect()
+}
+
+/// Light convention warning for the creator of a service. Exporting a name
+/// ending in `Service` or `Contract` without also exporting a name ending in
+/// `Mock` warns, so an application can import that mock for tests. Imports do
+/// not warn. The warning does not fail checking and does not require the mock
+/// export to exist. There is no `cslw lint` command; `cslw check` and
+/// `cslw compile` print these warnings.
+pub fn service_warnings(module: &Json) -> Vec<String> {
+    let exports = declarations(module)
+        .filter(|declaration| kind(declaration) == Some("export"))
+        .filter_map(|declaration| {
+            declaration
+                .get("name")
+                .and_then(Json::as_str)
+                .map(|name| (declaration, name))
+        })
+        .collect::<Vec<_>>();
+    let has_mock = exports.iter().any(|(_, name)| name.ends_with("Mock"));
+    let signaled = exports
+        .iter()
+        .copied()
+        .filter(|(_, name)| name.ends_with("Service") || name.ends_with("Contract"))
+        .collect::<Vec<_>>();
+    if signaled.is_empty() || has_mock {
+        return Vec::new();
+    }
+    let names = signaled
+        .iter()
+        .map(|(_, name)| *name)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let (anchor, _) = signaled[0];
+    vec![located(
+        anchor,
+        format!(
+            "export names {names} without a Mock; a service conventionally also exports its mock so an application can import it for tests"
+        ),
+    )]
+}
+
+fn native_service_module(specifier: &str) -> bool {
+    Path::new(specifier)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        == Some("cslw")
 }
 
 fn import_names(module: &Json) -> BTreeSet<String> {

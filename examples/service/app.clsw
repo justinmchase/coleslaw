@@ -1,0 +1,10 @@
+import "./example.cslw" ExampleService ExampleContract ExampleMock;
+
+export mode Batch: Job {
+  services {
+    ExampleService example;
+  }
+  jobs {
+    ExampleJob exampleJob;
+  }
+}

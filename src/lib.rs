@@ -24,7 +24,9 @@
 //! `embed-languages` feature. Parsing `.clsw` does not load grammar packages.
 //!
 //! Expressions stay pure and synchronous. Side effects go through components.
-//! Applications import services; they do not author them. The interpreter does
+//! Applications import services; they do not author them. A service is native
+//! and embedded in the app runtime (`examples/service/native.rs`). The
+//! interpreter does
 //! not special-case `@Log`, `@Write`, `@Err`, or `@ReadLine`. Stdio is the
 //! Coleslaw standard service.
 //!
@@ -41,6 +43,9 @@ pub mod interpret;
 pub mod lower;
 pub mod parse;
 pub mod stdio;
+
+#[path = "../examples/service/native.rs"]
+pub mod native_service;
 
 pub use check::{check_file, check_source};
 pub use cli::{run_document, run_module};

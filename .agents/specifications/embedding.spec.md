@@ -29,8 +29,13 @@ interpret, and execute API MUST stay available at runtime.
   artifact. Embedding MUST NOT remove the other two modes.
 
 Expressions MUST stay pure and synchronous. Side effects MUST go through
-components. An application imports services and MUST NOT author them. The
-interpreter MUST NOT special-case standard-library commands, including `@Log`,
+components. An application imports a service with the ordinary import
+`import "./example.cslw" ExampleService ExampleContract ExampleMock;` and MUST
+NOT author the service. A service cannot be implemented in Coleslaw. Its
+contract, component, and mock are native and embedded in the app runtime. The
+example is [examples/service/native.rs](../../examples/service/native.rs); the
+application only imports it. The interpreter MUST NOT special-case
+standard-library commands, including `@Log`,
 `@Write`, `@Err`, and `@ReadLine`. Stdio stays the Coleslaw standard service
 triplet described in [services](./services.spec.md#stdio-packaging).
 

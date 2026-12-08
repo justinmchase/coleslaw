@@ -170,6 +170,197 @@ fn req_application_shell_002_resolves_exports_and_reports_the_importer() {
     assert!(error.to_string().contains("Absent"), "{error}");
 }
 
+const SERVICE_IMPORT: &str =
+    "import \"./example.cslw\" ExampleService ExampleContract ExampleMock;\n";
+
+#[test]
+// req:services-001
+// req:application-shell-002
+fn req_services_001_imports_a_service_as_separate_names() {
+    let source = format!(
+        "{SERVICE_IMPORT}\
+export ExampleService;\n\
+export ExampleContract;\n\
+export ExampleMock;\n\
+\n\
+export mode Batch: Job {{\n\
+  services {{\n\
+    ExampleService example;\n\
+  }}\n\
+  jobs {{\n\
+    ExampleJob exampleJob;\n\
+  }}\n\
+}}\n"
+    );
+    let module = parse_source(&source, "app.clsw").expect("ordinary import parses");
+    let declarations = module["declarations"].as_array().expect("declarations");
+    let service = declarations
+        .iter()
+        .find(|declaration| declaration["kind"] == "import")
+        .expect("import");
+    assert_eq!(service["moduleUrl"], "./example.cslw");
+    let names = service["names"]
+        .as_array()
+        .expect("names")
+        .iter()
+        .filter_map(Json::as_str)
+        .collect::<Vec<_>>();
+    assert_eq!(names, ["ExampleService", "ExampleContract", "ExampleMock"]);
+    let kinds: Vec<_> = declarations
+        .iter()
+        .filter_map(|declaration| declaration["kind"].as_str())
+        .collect();
+    assert!(
+        !kinds
+            .iter()
+            .any(|kind| { matches!(*kind, "serviceImport" | "contract" | "component" | "mock") }),
+        "{kinds:?}"
+    );
+
+    let dir = temp("service-import");
+    assert!(!dir.join("example.cslw").exists());
+    let app = dir.join("app.clsw");
+    fs::write(&app, &source).unwrap();
+    let checked = run(&["check", app.to_str().unwrap()]);
+    assert!(checked.status.success(), "{}", stderr(&checked));
+    assert_eq!(String::from_utf8_lossy(&checked.stdout), "ok\n");
+    assert!(
+        !stderr(&checked).contains("without a Mock"),
+        "{}",
+        stderr(&checked)
+    );
+
+    let ran = run(&["run", app.to_str().unwrap()]);
+    assert!(!ran.status.success());
+    assert!(stderr(&ran).contains(OUTSIDE), "{}", stderr(&ran));
+
+    let collided = check_source(
+        "import \"./example.cslw\" ExampleService;\nimport \"./other.cslw\" ExampleService;\n",
+        "collision.clsw",
+    );
+    let error = collided.expect_err("duplicate service name");
+    assert!(error.to_string().contains("ExampleService"), "{error}");
+
+    for (name, source) in [
+        (
+            "keyword.clsw",
+            "import service \"./example.cslw\" ExampleService;\n",
+        ),
+        ("contract.clsw", "contract Pay {}\n"),
+        ("component.clsw", "component Pay {}\n"),
+        ("mock.clsw", "mock Pay {}\n"),
+        (
+            "service-body.clsw",
+            "service Pay { query Get (string) -> (string); }\n",
+        ),
+    ] {
+        let error = parse_source(source, name).expect_err("authoring refused");
+        assert!(error.to_string().contains(name), "{error}");
+    }
+}
+
+#[test]
+// req:services-002
+fn req_services_002_warns_when_a_service_export_omits_its_mock() {
+    let dir = temp("service-warning");
+    let app = dir.join("app.clsw");
+
+    let import_only = "import \"./example.cslw\" ExampleService ExampleContract;\n";
+    fs::write(&app, import_only).unwrap();
+    let imported = run(&["check", app.to_str().unwrap()]);
+    assert!(imported.status.success(), "{}", stderr(&imported));
+    assert_eq!(String::from_utf8_lossy(&imported.stdout), "ok\n");
+    assert!(
+        !stderr(&imported).contains("without a Mock"),
+        "an import does not warn: {}",
+        stderr(&imported)
+    );
+
+    fs::write(
+        &app,
+        "\
+import \"./example.cslw\" ExampleService ExampleContract ExampleMock;
+export ExampleService;
+export ExampleContract;
+",
+    )
+    .unwrap();
+    let checked = run(&["check", app.to_str().unwrap()]);
+    assert!(checked.status.success(), "{}", stderr(&checked));
+    assert_eq!(String::from_utf8_lossy(&checked.stdout), "ok\n");
+    let warning = stderr(&checked);
+    assert!(warning.contains("warning:"), "{warning}");
+    assert!(warning.contains("ExampleService"), "{warning}");
+    assert!(warning.contains("export names"), "{warning}");
+    assert!(warning.contains("without a Mock"), "{warning}");
+
+    let compiled = run(&["compile", app.to_str().unwrap()]);
+    assert!(compiled.status.success(), "{}", stderr(&compiled));
+    assert!(
+        stderr(&compiled).contains("without a Mock"),
+        "{}",
+        stderr(&compiled)
+    );
+
+    fs::write(
+        &app,
+        "\
+import \"./example.cslw\" ExampleService ExampleContract ExampleMock;
+export ExampleService;
+export ExampleContract;
+export ExampleMock;
+",
+    )
+    .unwrap();
+    let quiet = run(&["check", app.to_str().unwrap()]);
+    assert!(quiet.status.success(), "{}", stderr(&quiet));
+    assert!(
+        !stderr(&quiet).contains("without a Mock"),
+        "{}",
+        stderr(&quiet)
+    );
+}
+
+#[test]
+// req:services-003
+fn req_services_003_app_only_imports_the_native_service() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let app = root.join("examples/service/app.clsw");
+    let native = root.join("examples/service/native.rs");
+    let source = fs::read_to_string(&app).unwrap();
+    assert!(
+        source.contains("import \"./example.cslw\" ExampleService ExampleContract ExampleMock;")
+    );
+    let module = parse_source(&source, "app.clsw").expect("app parses");
+    let kinds: Vec<_> = module["declarations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|declaration| declaration["kind"].as_str())
+        .collect();
+    assert!(
+        !kinds
+            .iter()
+            .any(|kind| { matches!(*kind, "contract" | "component" | "mock" | "serviceImport") }),
+        "{kinds:?}"
+    );
+    let native_source = fs::read_to_string(&native).unwrap();
+    assert!(native_source.contains("fn embed"));
+    assert!(native_source.contains("ExampleService"));
+    assert!(native_source.contains("ExampleContract"));
+    assert!(native_source.contains("ExampleMock"));
+    assert!(!app.with_file_name("example.cslw").exists());
+
+    let checked = run(&["check", app.to_str().unwrap()]);
+    assert!(checked.status.success(), "{}", stderr(&checked));
+    assert_eq!(String::from_utf8_lossy(&checked.stdout), "ok\n");
+    assert!(
+        !stderr(&checked).contains("without a Mock"),
+        "{}",
+        stderr(&checked)
+    );
+}
+
 #[test]
 // req:application-shell-003
 fn req_application_shell_003_matches_reached_settings_and_hides_secrets() {
@@ -744,7 +935,9 @@ fn req_compiler_003_runs_the_counter_scene() {
         .stderr(Stdio::piped())
         .spawn()
         .expect("spawn");
-    let rejected = finish_child(rejected, Duration::from_secs(8));
+    // Grammar compile is per process. Eight seconds is not enough when CI is
+    // running the rest of the suite, so the kill landed before any diagnostic.
+    let rejected = finish_child(rejected, Duration::from_secs(30));
     let rejected_out = format!(
         "{}{}",
         String::from_utf8_lossy(&rejected.stdout),

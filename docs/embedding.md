@@ -65,6 +65,25 @@ fn main() {
 the same document without parsing JSON at the call site. `run_document` checks
 `version` and `dependencies`, interprets `module`, and executes the Kith scene.
 
+## Native services
+
+A service cannot be implemented in Coleslaw. The contract, the component, and
+the mock are native and embedded in the app runtime. The application only
+imports them:
+
+```text
+import "./example.cslw" ExampleService ExampleContract ExampleMock;
+```
+
+[examples/service/native.rs](../examples/service/native.rs) builds those three
+Kith values and embeds them with `embed`. [examples/service/app.clsw](../examples/service/app.clsw)
+is the application. The `.cslw` specifier is not Coleslaw source (source files
+are `.clsw`), so `cslw check` does not parse it and does not require a mock
+export. Importing any of those names does not warn. Exporting a `Service` or
+`Contract` name without a `Mock` name warns, from `service_warnings` in
+`src/check.rs`, and `cslw check` and `cslw compile` still succeed. There is no
+`cslw lint` command.
+
 Application jobs write through Coleslaw's Stdio service, so the greeting is
 process stdout. The interpreter does not know `@Log`, `@Write`, `@Err`, or
 `@ReadLine`.
