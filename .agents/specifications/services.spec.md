@@ -74,9 +74,9 @@ import "./example.cslw" ExampleService ExampleContract ExampleMock;
   import to include a mock.
 - Application source MUST NOT declare `contract`, `component`, or `mock`, and
   MUST NOT declare a service body: no operations and no technology.
-- A mode binds the imported service name in its `services` section, such as
-  `ExampleService example;`. The binding names the service. It does not supply
-  a body.
+- A mode constructs the imported service in its `services` section, such as
+  `example = ExampleService()`. The binding names the service. It does not
+  supply a body.
 - `Stdio` is the ambient standard service under
   [stdio packaging](#stdio-packaging). An application binds `Stdio` without
   importing it. An application MUST NOT import `kith:stdio`.
@@ -123,15 +123,15 @@ service body.
 ## Wiring the imported contract
 
 When `cslw run` interprets an application whose mode binds an imported
-service, the mode constructs the job with that service, as in
-`ping = Ping(example)`. `example` is the imported service. That binding is a
-port on the job component. The mode component holds the job. The Kith program
-MUST include the service's native contract, and the scene MUST fill the job's
-port with the component that fulfills it.
+service, the mode constructs that service as `example = ExampleService()` and
+constructs the job with it, as in `ping = Ping(example)`. `example` is that
+service. That binding is a port on the job component. The mode component
+holds the job. The Kith program MUST include the service's native contract,
+and the scene MUST fill the job's port with the component that fulfills it.
 
-- The port expects the contract. The child is the component the mode names.
-  A mode that binds `ExampleService` is filled with `ExampleService`. It is
-  not filled with `ExampleMock`.
+- The port expects the contract. The child is the component the mode
+  constructs. `example = ExampleService()` is filled with `ExampleService`.
+  It is not filled with `ExampleMock`.
 - The mock is embedded with the native module. `cslw run` MUST NOT construct
   the mock unless the mode binds the mock's own name.
 - The job's send MUST pass through as a message on that port. The interpreter

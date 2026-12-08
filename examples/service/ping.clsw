@@ -4,7 +4,6 @@
 
 import "./example.cslw" ExampleService ExampleContract ExampleMock;
 
-[Name "ping"]
 job Ping {
   start state Ask {
     send to example @Ping;
@@ -13,7 +12,7 @@ job Ping {
 
 export mode JobMode {
   services {
-    ExampleService example;
+    example = ExampleService();
   }
   jobs {
     ping = Ping(example);

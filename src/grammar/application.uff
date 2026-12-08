@@ -259,7 +259,7 @@ rule ModeKind =
   | NamePath
 ;
 
-rule ComponentArguments =
+rule SuppliedArguments =
   "("
   a:Expression
   b:AdditionalArgument*
@@ -271,6 +271,17 @@ rule AdditionalArgument =
   ","
   e:Expression
   -> e
+;
+
+rule EmptyArguments =
+  "("
+  ")"
+  -> []
+;
+
+rule ComponentArguments =
+  | SuppliedArguments
+  | EmptyArguments
 ;
 
 # `ping = Ping(example)` constructs the component with the named binding.

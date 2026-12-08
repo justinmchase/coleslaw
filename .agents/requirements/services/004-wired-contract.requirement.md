@@ -16,9 +16,10 @@ Preconditions:
 - `examples/service/ping.clsw` imports
   `./example.cslw` `ExampleService` `ExampleContract` `ExampleMock`. The
   application constructs the mode with `job = JobMode`. The mode does not
-  write `: Job` and does not carry `[Name "job"]`. It binds `ExampleService`
-  as `example` and constructs the job with `ping = Ping(example)`. The job
-  sends `send to example @Ping;`.
+  write `: Job` and does not carry `[Name]`. It constructs the service with
+  `example = ExampleService()` and the job with `ping = Ping(example)`. The
+  job's name is `ping`, taken from that construction. The job sends
+  `send to example @Ping;`.
 - `examples/service/native.rs` embeds `ExampleContract`, `ExampleService`, and
   `ExampleMock`. The contract's transitions are Kith `in` and `out`.
 - `examples/service/app.clsw` still has the import and a mode and no

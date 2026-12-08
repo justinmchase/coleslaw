@@ -139,10 +139,11 @@ fn application_model(module: &Json) -> Result<ApplicationModel, Error> {
     let Some(job) = find(module, "job", job_decl_name) else {
         return Err(outside("the listed job is missing"));
     };
-    let job_label = name_attr(job).unwrap_or_else(|| job_decl_name.to_ascii_lowercase());
     let job_binding = text(binding, "name")
         .map(str::to_string)
         .unwrap_or_else(|| job_decl_name.to_string());
+    // `ping = Ping(example)` names the job `ping`. A [Name] attribute is not required.
+    let job_label = job_binding.clone();
     let mut services = service_bindings(module, mode)?;
     let arguments = argument_names(binding)?;
     if !arguments.is_empty() {

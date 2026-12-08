@@ -391,6 +391,23 @@ fn req_services_004_wires_the_imported_contract() {
         .iter()
         .find(|section| section["name"] == "jobs")
         .expect("jobs");
+    let job_decl = declaration(&parsed, "job", "Ping");
+    assert!(job_decl["attributes"].as_array().unwrap().is_empty());
+    let services = mode_decl["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|section| section["name"] == "services")
+        .expect("services");
+    assert_eq!(services["bindings"][0]["name"], "example");
+    assert_eq!(
+        services["bindings"][0]["component"]["segments"][0],
+        "ExampleService"
+    );
+    assert!(services["bindings"][0]["arguments"]
+        .as_array()
+        .unwrap()
+        .is_empty());
     assert_eq!(jobs["bindings"][0]["name"], "ping");
     assert_eq!(jobs["bindings"][0]["component"]["segments"][0], "Ping");
     let application = declaration(&parsed, "application", "PingApplication");

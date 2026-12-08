@@ -52,16 +52,18 @@ capitals.
      matches its `[Name …]` metadata instead. No match MUST fail before
      construction, listing available mode names. The rest of argv is passed to
      that mode.
-  2. A Job mode takes the first remaining argument and matches it against each
-     listed job's `[Name …]` metadata. No match MUST fail before construction,
-     listing available job names. The rest of argv is passed to that job.
+  2. A Job mode takes the first remaining argument and matches it against the
+     name it constructed the job with, such as `ping` in `ping = Ping(example)`.
+     No match MUST fail before construction, listing available job names. The
+     rest of argv is passed to that job.
   3. Job mode MUST use a standard-library mapper (function or component) to
      fill the selected job's `[Arg …]` fields from the remaining argv against
      each field's shape, under [jobs](./jobs.spec.md#arguments).
 - A mode constructed by the application takes its selection label from that
   construction, not from a `[Name …]` attribute. A mode listed only by its
-  declaration name takes the label from `[Name …]`. A job's selection label
-  comes from `[Name "…"]`, not from the job's declaration identifier alone.
+  declaration name takes the label from `[Name …]`. A job's selection label is
+  the name the mode constructed it with, such as `ping` in
+  `ping = Ping(example)`. The job does not need a `[Name …]` attribute.
   Short CLI flags declared on `[Arg …]` MUST be accepted when unambiguous for
   the selected job.
 
