@@ -14,8 +14,11 @@ spec_ref:
 Preconditions:
 
 - `examples/service/ping.clsw` imports
-  `./example.cslw` `ExampleService` `ExampleContract` `ExampleMock`, binds
-  `ExampleService` as `example`, and its job sends `send to example @Ping;`.
+  `./example.cslw` `ExampleService` `ExampleContract` `ExampleMock`. The
+  application constructs the mode with `job = JobMode`. The mode does not
+  write `: Job` and does not carry `[Name "job"]`. It binds `ExampleService`
+  as `example` and constructs the job with `ping = Ping(example)`. The job
+  sends `send to example @Ping;`.
 - `examples/service/native.rs` embeds `ExampleContract`, `ExampleService`, and
   `ExampleMock`. The contract's transitions are Kith `in` and `out`.
 - `examples/service/app.clsw` still has the import and a mode and no
@@ -26,8 +29,9 @@ Expected behavior:
 - `cslw check` of `ping.clsw` MUST print `ok` and MUST NOT warn.
 - Interpreting `ping.clsw` MUST place `ExampleContract` on the Kith program.
   `ExampleService` MUST fulfill that contract. The scene root MUST be
-  `PingApplication`. That root MUST hold mode component `JobMode`, and
-  `JobMode` MUST hold job `Ping`. That job's port `example` MUST expect
+  `PingApplication`. That root MUST hold a child keyed `job` whose component
+  is `JobMode`, and that mode MUST hold job `Ping` keyed `ping`. That job's
+  port `example` MUST expect
   `ExampleContract` and MUST be filled with `ExampleService`.
 - `ExampleMock` MUST be a component on the program and MUST NOT be a child of
   the scene.

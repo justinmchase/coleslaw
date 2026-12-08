@@ -17,10 +17,12 @@ A mode is one way the program can run, and the entry to the program for the
 process that runs it. Each process runs exactly one mode.
 
 - A program MUST declare one or more modes.
-- A mode declaration MUST have a kind and a name, unique among the program's
-  modes, and MUST list the entry points it runs. For example, a program may
-  declare two Web modes, a public one and an administrative one, each with its
-  own controllers, so they deploy and scale separately.
+- A mode declaration MUST have a name, unique among the program's modes, and
+  MUST list the entry points it runs. It MAY name a built-in kind. A mode the
+  application constructs, such as `JobMode` in the service example, does not
+  write `: Job`. For example, a program may declare two Web modes, a public
+  one and an administrative one, each with its own controllers, so they deploy
+  and scale separately.
 - A program MAY declare more than one mode of the same kind.
 - A domain mode MUST be declared inside its owning context. A running mode MUST
   be bound to an instance of that context; `this` in the mode's composition and

@@ -70,6 +70,8 @@ struct ApplicationModel {
     mode_label: String,
     /// Mode declaration name. It lowers to the mode component.
     mode_name: String,
+    /// Name the application constructed the mode with. It is the scene key.
+    mode_binding: String,
     /// Job declaration name. It lowers to the job component inside the mode.
     job_name: String,
     /// Mode binding name. It is the mode's port for the job.
@@ -114,14 +116,20 @@ fn application_model(module: &Json) -> Result<ApplicationModel, Error> {
     ) else {
         return Err(outside("the listed mode is missing"));
     };
-    if text(mode, "modeKind") != Some("Job") {
-        return Err(outside("the listed mode is not Job"));
+    match text(mode, "modeKind") {
+        None | Some("Job") => {}
+        Some(_) => return Err(outside("the listed mode is not Job")),
     }
-    let mode_label =
-        name_attr(mode).unwrap_or_else(|| text(mode, "name").unwrap_or("job").to_ascii_lowercase());
     let Some(mode_name) = text(mode, "name").map(str::to_string) else {
         return Err(outside("the mode has no name"));
     };
+    let mode_binding = text(mode_ref, "label")
+        .map(str::to_string)
+        .unwrap_or_else(|| mode_name.clone());
+    let mode_label = text(mode_ref, "label")
+        .map(str::to_string)
+        .or_else(|| name_attr(mode))
+        .unwrap_or_else(|| mode_name.to_ascii_lowercase());
     let jobs_section = section(mode, "jobs")?;
     let [binding] = jobs_section else {
         return Err(outside("the mode does not list exactly one job"));
@@ -135,6 +143,18 @@ fn application_model(module: &Json) -> Result<ApplicationModel, Error> {
     let job_binding = text(binding, "name")
         .map(str::to_string)
         .unwrap_or_else(|| job_decl_name.to_string());
+    let mut services = service_bindings(module, mode)?;
+    let arguments = argument_names(binding)?;
+    if !arguments.is_empty() {
+        services.retain(|service| arguments.iter().any(|name| name == &service.name));
+        for name in &arguments {
+            if !services.iter().any(|service| service.name == *name) {
+                return Err(outside(&format!(
+                    "job {job_decl_name} is not constructed with service {name}"
+                )));
+            }
+        }
+    }
     let mut args = Vec::new();
     for field in array(job, "fields") {
         let Some(name) = text(field, "name") else {
@@ -186,7 +206,6 @@ fn application_model(module: &Json) -> Result<ApplicationModel, Error> {
     let Some(start_state) = text(start, "name").map(str::to_string) else {
         return Err(outside("the start state has no name"));
     };
-    let services = service_bindings(module, mode)?;
     let send = start_send(start)?;
     if !services.iter().any(|service| service.name == send.port) {
         return Err(outside(&format!(
@@ -198,6 +217,7 @@ fn application_model(module: &Json) -> Result<ApplicationModel, Error> {
         application: application_name,
         mode_label,
         mode_name,
+        mode_binding,
         job_name: job_decl_name.to_string(),
         job_binding,
         job_label,
@@ -296,7 +316,7 @@ fn application_program(model: &ApplicationModel) -> Result<Program, Error> {
                     instance("Process", Some("proc"), vec![]),
                     instance(
                         &model.mode_name,
-                        Some(&model.mode_name),
+                        Some(&model.mode_binding),
                         vec![instance(
                             &model.job_name,
                             Some(&model.job_binding),
@@ -473,7 +493,7 @@ fn job_component(model: &ApplicationModel) -> kith_runtime::ast::Component {
 
 fn application_component(model: &ApplicationModel) -> kith_runtime::ast::Component {
     let start = model.start_state.as_str();
-    let mode = model.mode_name.as_str();
+    let mode = model.mode_binding.as_str();
     let forward = if model.send.template.is_some() {
         handler(
             &["down"],
@@ -499,7 +519,7 @@ fn application_component(model: &ApplicationModel) -> kith_runtime::ast::Compone
     component(
         &model.application,
         vec![field("argv", None), field("ready", Some(bool_lit(false)))],
-        vec![port("proc", "Process"), port(mode, mode)],
+        vec![port("proc", "Process"), port(mode, &model.mode_name)],
         vec![
             state(
                 "Start",
@@ -794,6 +814,27 @@ fn string_literal(value: &Json) -> Option<String> {
                 .collect::<String>()
         })
         .filter(|text| !text.is_empty())
+}
+
+fn argument_names(binding: &Json) -> Result<Vec<String>, Error> {
+    let Some(arguments) = binding.get("arguments").and_then(Json::as_array) else {
+        return Ok(Vec::new());
+    };
+    let mut names = Vec::new();
+    for argument in arguments {
+        let Some(name) = reference_name(argument) else {
+            return Err(outside("the job argument is not a service binding"));
+        };
+        names.push(name);
+    }
+    Ok(names)
+}
+
+fn reference_name(value: &Json) -> Option<String> {
+    match kind(value) {
+        Some("reference") | Some("identifier") => text(value, "name").map(str::to_string),
+        _ => value.as_str().map(str::to_string),
+    }
 }
 
 fn service_bindings(module: &Json, mode: &Json) -> Result<Vec<ServiceBinding>, Error> {

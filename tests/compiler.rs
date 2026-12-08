@@ -378,6 +378,24 @@ fn req_services_004_wires_the_imported_contract() {
     );
 
     let source = fs::read_to_string(&ping).unwrap();
+    let parsed = parse_source(&source, "ping.clsw").expect("parse ping");
+    let mode_decl = declaration(&parsed, "mode", "JobMode");
+    assert!(mode_decl["modeKind"].is_null(), "{mode_decl}");
+    assert!(
+        mode_decl["attributes"].as_array().unwrap().is_empty(),
+        "{mode_decl}"
+    );
+    let jobs = mode_decl["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|section| section["name"] == "jobs")
+        .expect("jobs");
+    assert_eq!(jobs["bindings"][0]["name"], "ping");
+    assert_eq!(jobs["bindings"][0]["component"]["segments"][0], "Ping");
+    let application = declaration(&parsed, "application", "PingApplication");
+    assert_eq!(application["modes"][0]["label"], "job");
+    assert_eq!(application["modes"][0]["mode"]["segments"][0], "JobMode");
     let program = interpreted(&source, "ping.clsw");
     assert!(
         program["contracts"]
@@ -404,7 +422,7 @@ fn req_services_004_wires_the_imported_contract() {
     );
     let scene = &program["scenes"][0]["root"];
     assert_eq!(scene["component"], "PingApplication");
-    let mode = child(scene, "JobMode");
+    let mode = child(scene, "job");
     assert_eq!(mode["component"], "JobMode");
     let job = child(mode, "ping");
     assert_eq!(job["component"], "Ping");

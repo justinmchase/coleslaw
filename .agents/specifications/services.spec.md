@@ -123,9 +123,11 @@ service body.
 ## Wiring the imported contract
 
 When `cslw run` interprets an application whose mode binds an imported
-service, that binding is a port on the job component. The mode component
-holds the job. The Kith program MUST include the service's native contract,
-and the scene MUST fill the job's port with the component that fulfills it.
+service, the mode constructs the job with that service, as in
+`ping = Ping(example)`. `example` is the imported service. That binding is a
+port on the job component. The mode component holds the job. The Kith program
+MUST include the service's native contract, and the scene MUST fill the job's
+port with the component that fulfills it.
 
 - The port expects the contract. The child is the component the mode names.
   A mode that binds `ExampleService` is filled with `ExampleService`. It is

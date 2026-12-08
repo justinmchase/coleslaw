@@ -336,8 +336,30 @@ fn check_modes(module: &Json, diagnostics: &mut Vec<String>) {
                 ));
             }
         }
-        let kind_name = mode_kind_name(mode);
-        if !is_builtin_kind(&kind_name)
+        let declared = mode_kind_name(mode);
+        let kind_name = if declared.is_empty() {
+            match inferred_mode_kind(mode) {
+                Ok(Some(kind)) => kind.to_string(),
+                Ok(None) => {
+                    diagnostics.push(located(
+                        mode,
+                        format!("mode {mode_name} does not list what it runs"),
+                    ));
+                    String::new()
+                }
+                Err(()) => {
+                    diagnostics.push(located(
+                        mode,
+                        format!("mode {mode_name} lists more than one kind of entry"),
+                    ));
+                    String::new()
+                }
+            }
+        } else {
+            declared
+        };
+        if !kind_name.is_empty()
+            && !is_builtin_kind(&kind_name)
             && declaration(module, std::slice::from_ref(&kind_name)).is_none()
         {
             let imported = import_names(module);
@@ -1308,6 +1330,31 @@ fn import_names(module: &Json) -> BTreeSet<String> {
                 .collect::<Vec<_>>()
         })
         .collect()
+}
+
+fn inferred_mode_kind(mode: &Json) -> Result<Option<&'static str>, ()> {
+    let mut found = None;
+    for section in mode
+        .get("sections")
+        .and_then(Json::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let kind = match section.get("name").and_then(Json::as_str) {
+            Some("controllers") => "Web",
+            Some("consumers") => "Worker",
+            Some("jobs") => "Job",
+            Some("reactors") => "Events",
+            _ => continue,
+        };
+        if let Some(previous) = found {
+            if previous != kind {
+                return Err(());
+            }
+        }
+        found = Some(kind);
+    }
+    Ok(found)
 }
 
 fn is_builtin_kind(kind: &str) -> bool {

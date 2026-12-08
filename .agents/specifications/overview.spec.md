@@ -324,6 +324,8 @@ Kith's.
 
 - An `application` MUST project to one exported Kith scene. The scene's root
   is that application. The root asks Process for argv and selects the mode by
+  the name the application constructed it with, such as `job` in
+  `job = JobMode`. A mode listed only by its declaration name is selected by
   its `[Name …]` metadata. A legacy `program` projects to one scene the same
   way and holds the selected mode.
 - A mode MUST lower to its own Kith component. A mode expresses behavior.

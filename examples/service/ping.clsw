@@ -11,18 +11,17 @@ job Ping {
   }
 }
 
-[Name "job"]
-export mode JobMode: Job {
+export mode JobMode {
   services {
     ExampleService example;
   }
   jobs {
-    Ping ping;
+    ping = Ping(example);
   }
 }
 
 export application PingApplication {
   modes {
-    JobMode;
+    job = JobMode;
   }
 }

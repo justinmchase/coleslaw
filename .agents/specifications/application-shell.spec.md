@@ -42,21 +42,28 @@ capitals.
 ## Application and argv
 
 - An exported `application` declaration MUST list the modes the process may
-  run. It projects to a Kith scene that binds configuration and modes and picks
-  the mode, as the [lower map](./overview.spec.md#lower-map) specifies.
+  run. It constructs each mode. `job = JobMode` constructs mode `JobMode` and
+  binds it as `job`. It projects to a Kith scene that binds configuration and
+  modes and picks the mode, as the [lower map](./overview.spec.md#lower-map)
+  specifies.
 - Process argv after the binary MUST be sliced as follows:
-  1. The application takes the first argument and matches it against each
-     listed mode's `[Name …]` metadata. No match MUST fail before construction,
-     listing available mode names. The rest of argv is passed to that mode.
+  1. The application takes the first argument and matches it against the name
+     it constructed the mode with. A mode listed only by its declaration name
+     matches its `[Name …]` metadata instead. No match MUST fail before
+     construction, listing available mode names. The rest of argv is passed to
+     that mode.
   2. A Job mode takes the first remaining argument and matches it against each
      listed job's `[Name …]` metadata. No match MUST fail before construction,
      listing available job names. The rest of argv is passed to that job.
   3. Job mode MUST use a standard-library mapper (function or component) to
      fill the selected job's `[Arg …]` fields from the remaining argv against
      each field's shape, under [jobs](./jobs.spec.md#arguments).
-- Mode and job selection labels come from `[Name "…"]` attributes, not from
-  declaration identifiers alone. Short CLI flags declared on `[Arg …]` MUST be
-  accepted when unambiguous for the selected job.
+- A mode constructed by the application takes its selection label from that
+  construction, not from a `[Name …]` attribute. A mode listed only by its
+  declaration name takes the label from `[Name …]`. A job's selection label
+  comes from `[Name "…"]`, not from the job's declaration identifier alone.
+  Short CLI flags declared on `[Arg …]` MUST be accepted when unambiguous for
+  the selected job.
 
 ## Settings and selection
 
@@ -111,9 +118,12 @@ capitals.
 
 ## Explicit composition
 
-- A mode MUST refer to a resolved mode-kind descriptor, such as `: Web`.
-  Built-ins MUST be available through the runtime, and custom kinds MUST be
-  importable through ordinary named imports.
+- A mode MAY name a built-in kind with a descriptor such as `: Web`. It MAY
+  omit that descriptor. The service example's `JobMode` omits it: `Job` there
+  would not be a type of the mode, and it is not an import. A mode that writes
+  a descriptor MUST name a resolved kind. Built-ins MUST be available through
+  the runtime, and custom kinds MUST be importable through ordinary named
+  imports.
 - Built-in kinds MUST be Web, Worker, Job, and Events. Web retains the former
   API kind's HTTP semantics and prohibition on full traversal. Kind capabilities
   MUST NOT be reconfigured by settings or component injection.
