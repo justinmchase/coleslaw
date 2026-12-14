@@ -1,0 +1,12 @@
+on:
+  post:
+    - kind: regexp
+      file: VERSION
+      pattern: ".+"
+    # Package version: `^` needs the `m` flag (JS has no inline (?m)).
+    # Dependency pins are inline (`kith-runtime = { version = "..." }`) and
+    # MUST stay off this hook. Draft Release must not rewrite them.
+    - kind: regexp
+      file: Cargo.toml
+      pattern: '(?<=^version = ").*(?=")'
+      flags: m
