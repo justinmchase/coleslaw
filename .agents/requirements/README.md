@@ -4,7 +4,7 @@ Testable requirements derived from the chapters in
 [`../specifications/`](../specifications/README.md), one per file under a topic
 folder. Each cites the section it refines in `spec_ref`. Citing tests live in
 `tests/compiler.rs` for the requirements that compiler covers, including the
-lowered counter scene.
+lowered counter scene, and in `tests/distribution.rs` for release packaging.
 
 ## Compiler
 
@@ -29,6 +29,12 @@ lowered counter scene.
 - [Aggregate kernel](./application-shell/009-domain-kernel.requirement.md)
 - [Domain-to-HTTP slice](./application-shell/010-domain-http.requirement.md)
 - [Explicit context composition](./application-shell/011-explicit-context-composition.requirement.md)
+
+## Distribution
+
+- [Version files and the publishable crate](./distribution/001-version-and-crate.requirement.md)
+- [Draft release CLI assets](./distribution/002-draft-release-assets.requirement.md)
+- [crates.io publish without JSR](./distribution/003-crates-publish.requirement.md)
 
 ## Services
 

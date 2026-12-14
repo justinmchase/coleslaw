@@ -1,0 +1,56 @@
+name: Publish
+# crates.io library via OIDC trusted publishing. CLI binaries attach earlier
+# via Release Binaries.
+#
+# Coleslaw has no JSR package, so this workflow does not publish to JSR.
+# Uffda's JSR retry is not copied: `status=$?` after a failed `if` with no
+# else is 0, and that retry would treat a failed `npx jsr publish` as success.
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+jobs:
+  crates-io:
+    name: crates.io
+    runs-on: ubuntu-latest
+    # Must match the Trusted Publishing "environment" on cslw at crates.io
+    # (optional there; if set on crates.io, this name must match).
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Uffda CLI
+        # cslw's build.rs compiles the grammar with the released uffda CLI.
+        # The publish verification build needs that CLI on PATH.
+        uses: justinmchase/uffda/.github/actions/uffda-setup@0.11.2
+        with:
+          version: 0.11.2
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Align crate versions with the release tag
+        if: github.event_name == 'release'
+        run: |
+          set -euo pipefail
+          tag="${{ github.event.release.tag_name }}"
+          tag="${tag#v}"
+          ver="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -1)"
+          if [[ "$ver" != "$tag" ]]; then
+            echo "Cargo.toml version ${ver} != release tag ${tag}" >&2
+            exit 1
+          fi
+
+      - name: Authenticate to crates.io (OIDC)
+        uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+
+      - name: Publish cslw
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cargo publish -p cslw --locked

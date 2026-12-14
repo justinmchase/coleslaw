@@ -37,6 +37,8 @@ and matching. Kith supplies components, scenes, and message dispatch.
   start does not load packages, read a lockfile, re-resolve imports, or
   re-link that graph. It MUST NOT shell out to `uffda` to parse a `.clsw`
   file, and it MUST NOT enable Uffda's `embed-languages` feature.
+- Draft GitHub Releases and crates.io publish of this package follow
+  [distribution](./distribution.spec.md).
 - Coleslaw MUST NOT depend on Deno, load a TypeScript package, or use a
   TypeScript module as a host factory. It MUST NOT keep a second compiler.
 - A service implementation MUST be a Kith component or a Rust host driver

@@ -15,6 +15,8 @@ statements.
   programs run.
 - [Embedding](./embedding.spec.md): compile to disk, the three run modes, the
   embedded Uffda grammar, and the host hook for `.clsw` AST.
+- [Distribution](./distribution.spec.md): the draft GitHub Release, CLI
+  assets, and crates.io publish of `cslw`.
 - [Glossary](./glossary.spec.md): the vocabulary every other chapter, and the
   language's keywords, use.
 - [Aggregates](./aggregates.spec.md): what an aggregate is, handling a command,

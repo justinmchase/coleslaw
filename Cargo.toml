@@ -5,7 +5,21 @@ edition = "2021"
 license = "MIT"
 description = "Coleslaw compiler: parse, check, and run counter and hello programs on Uffda and Kith"
 repository = "https://github.com/justinmchase/coleslaw"
-publish = false
+homepage = "https://github.com/justinmchase/coleslaw"
+documentation = "https://docs.rs/cslw"
+readme = "README.md"
+keywords = ["coleslaw", "uffda", "kith", "compiler"]
+categories = ["compilers"]
+# GitHub Releases ship the product binary. crates.io publishes this library.
+publish = true
+include = [
+    "build.rs",
+    "src/**/*.rs",
+    "src/**/*.uff",
+    "uffda.jsonc",
+    "uffda.lock",
+    "README.md",
+]
 
 [workspace]
 resolver = "2"
@@ -15,7 +29,8 @@ name = "cslw"
 path = "src/main.rs"
 
 [dependencies]
-kith-runtime = { git = "https://github.com/justinmchase/kith", tag = "0.1.3" }
+# version is required for crates.io publish; the git tag is the pin.
+kith-runtime = { version = "0.1.3", git = "https://github.com/justinmchase/kith", tag = "0.1.3" }
 serde_json = { version = "1", features = ["preserve_order"] }
 uffda-runtime = { git = "https://github.com/justinmchase/uffda", tag = "0.11.2", version = "0.11.2", default-features = false }
 url = "2"

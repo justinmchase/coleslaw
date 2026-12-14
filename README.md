@@ -179,6 +179,40 @@ not a file in this repository.
 embedded by `cslw::embed::rust`. The recipe is
 [docs/embedding.md](./docs/embedding.md).
 
+## Install
+
+GitHub Releases ship the `cslw` binary. A host links the same
+[`cslw`](https://crates.io/crates/cslw) package from crates.io for
+`cslw::embed::rust`. There is no JSR package.
+
+Linux (x86_64 or aarch64):
+
+```sh
+curl -fsSL https://github.com/justinmchase/coleslaw/releases/latest/download/install.sh | bash
+cslw --version
+```
+
+Installs `cslw` to `~/.local/bin` by default. Other platforms use the
+`cslw-setup` GitHub Action.
+
+### Maintainers: publish a release
+
+Release tags are bare SemVer (for example `0.1.0`). The **Draft Release**
+workflow uses GitHub's built-in release notes generator. PR creators choose
+version labels: `major` takes precedence over `minor`; otherwise the next
+release is a patch. Labels are considered across merged PRs since the latest
+stable published release tag. With no stable release, the baseline is
+`0.0.0`. The workflow does not label PRs.
+
+1. Merge to `main` so **Draft Release** updates the draft, bumps `VERSION`
+   and the `cslw` package version, and dispatches `release-binaries`.
+2. Confirm `cslw-*`, `SHA256SUMS`, and `install.sh` on the draft (re-run
+   **Release Binaries** from Actions if needed). Do not publish until those
+   assets are attached.
+3. Publish the draft. That creates the git tag, becomes the latest install
+   target, and triggers crates.io publish of `cslw`. It does not publish to
+   JSR.
+
 ## Specifications
 
 Specifications are authoritative. See the
