@@ -1,6 +1,6 @@
 [package]
 name = "cslw"
-version = "0.1.0"
+version = "0.0.1"
 edition = "2021"
 license = "MIT"
 description = "Coleslaw compiler: parse, check, and run counter and hello programs on Uffda and Kith"
